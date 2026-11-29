@@ -2,8 +2,9 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { EstadoGeneralTrabajador, Prisma } from '@prisma/client';
 import { JwtPayload } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
+import { buscarTrabajadoresPorApellido } from './busqueda-trabajadores.query';
 import { ErrorImportacion, FilaValida, parsearTrabajadores } from './importacion-trabajadores.parser';
-import { CrearTrabajadorDto, EditarTrabajadorDto, ListarTrabajadoresDto, normalizarTag } from './trabajadores.dto';
+import { BuscarTrabajadoresDto, CrearTrabajadorDto, EditarTrabajadorDto, ListarTrabajadoresDto, normalizarTag } from './trabajadores.dto';
 
 const LOTE_IMPORTACION = 100;
 const INACTIVO = EstadoGeneralTrabajador.INACTIVO;
@@ -12,6 +13,10 @@ const DETALLE = { tags: { include: { tag: true }, orderBy: { tag: { nombre: 'asc
 @Injectable()
 export class TrabajadoresService {
   constructor(private readonly prisma: PrismaService) {}
+
+  buscar(filtros: BuscarTrabajadoresDto, actor: JwtPayload) {
+    return this.prisma.withRlsContext(actor, (tx: Prisma.TransactionClient) => buscarTrabajadoresPorApellido(tx, filtros));
+  }
 
   listar(dto: ListarTrabajadoresDto, actor: JwtPayload) {
     return this.prisma.withRlsContext(actor, async (tx: Prisma.TransactionClient) => {

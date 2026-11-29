@@ -1,0 +1,73 @@
+import { EstadoGeneralTrabajador, EstadoSemaforo, Prisma } from '@prisma/client';
+import { BuscarTrabajadoresDto, normalizarTag } from './trabajadores.dto';
+
+type TrabajadorEncontrado = {
+  id: string;
+  nombres: string;
+  apellidos: string;
+  estadoGeneral: EstadoGeneralTrabajador;
+  peorEstado: EstadoSemaforo | null;
+  documentosAmarillos: number;
+  documentosRojos: number;
+  cargos: string[];
+};
+
+type ResultadoBusqueda = { total: number; trabajadores: TrabajadorEncontrado[] };
+
+function normalizarApellido(apellido: Prisma.Sql) {
+  return Prisma.sql`lower(regexp_replace(normalize(${apellido}, NFD), U&'[\\0300-\\036F]', '', 'g'))`;
+}
+
+export async function buscarTrabajadoresPorApellido(tx: Prisma.TransactionClient, filtros: BuscarTrabajadoresDto) {
+  const { apellido, incluirInactivos, pagina, limite } = filtros;
+  const offset = (pagina - 1) * limite;
+  const filtroEstado = incluirInactivos ? Prisma.empty : Prisma.sql`AND t.estado_general <> 'INACTIVO'`;
+  const [resultado] = await tx.$queryRaw<ResultadoBusqueda[]>`
+    WITH coincidencias AS (
+      SELECT t.id, t.nombres, t.apellidos, t.estado_general
+      FROM trabajador t
+      WHERE strpos(${normalizarApellido(Prisma.sql`t.apellidos`)}, ${normalizarApellido(Prisma.sql`${apellido}::text`)}) > 0
+        ${filtroEstado}
+    ), pagina AS (
+      SELECT id, nombres, apellidos, estado_general
+      FROM coincidencias
+      ORDER BY apellidos, nombres, id
+      LIMIT ${limite} OFFSET ${offset}
+    ), resumen AS (
+      SELECT p.id, p.nombres, p.apellidos, p.estado_general AS "estadoGeneral",
+        CASE
+          WHEN d.rojos > 0 THEN 'ROJO'
+          WHEN d.amarillos > 0 THEN 'AMARILLO'
+          WHEN d.total > 0 THEN 'VERDE'
+        END AS "peorEstado",
+        d.amarillos AS "documentosAmarillos",
+        d.rojos AS "documentosRojos",
+        ARRAY(
+          SELECT tag.nombre FROM trabajador_tag tt JOIN tag ON tag.id = tt.tag_id
+          WHERE tt.trabajador_id = p.id
+          ORDER BY tag.nombre, tag.id
+        ) AS cargos
+      FROM pagina p
+      CROSS JOIN LATERAL (
+        SELECT COUNT(*)::int AS total,
+          (COUNT(*) FILTER (WHERE estado_semaforo = 'AMARILLO'))::int AS amarillos,
+          (COUNT(*) FILTER (WHERE estado_semaforo = 'ROJO'))::int AS rojos
+        FROM documento
+        WHERE trabajador_id = p.id
+      ) d
+    )
+    SELECT (SELECT COUNT(*)::int FROM coincidencias) AS total,
+      COALESCE(jsonb_agg(to_jsonb(r) ORDER BY r.apellidos, r.nombres, r.id), '[]'::jsonb) AS trabajadores
+    FROM resumen r
+  `;
+
+  const trabajadores = resultado.trabajadores.map(trabajador => {
+    const cargosPorNombre = new Map<string, string>();
+    for (const cargo of trabajador.cargos) {
+      const clave = normalizarTag(cargo);
+      if (!cargosPorNombre.has(clave)) cargosPorNombre.set(clave, cargo);
+    }
+    return { ...trabajador, cargos: [...cargosPorNombre.values()] };
+  });
+  return { trabajadores, total: resultado.total, pagina, limite };
+}
