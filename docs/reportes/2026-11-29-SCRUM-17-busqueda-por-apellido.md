@@ -13,8 +13,18 @@ El endpoint `GET /api/v1/trabajadores/buscar` permite buscar por fragmento de ap
 
 - El worker de SCRUM-10 guarda el color actual de cada documento en `documento.estado_semaforo`. `trabajador_estado_contexto` contiene avance y habilitación por minera y cargo. La búsqueda usa los colores persistidos y no lee ni recalcula fechas de vencimiento.
 - PostgreSQL filtra por una subcadena literal aplicando normalización Unicode NFD, eliminación de marcas combinantes de uso latino y minúsculas a ambos lados. Ordena y pagina antes de agregar documentos y cargos. La página y el total se calculan en una consulta parametrizada dentro de `withRlsContext()`. [Funciones de texto de PostgreSQL](https://www.postgresql.org/docs/15/functions-string.html)
-- El peor color se calcula sobre los documentos visibles con prioridad `ROJO > AMARILLO > VERDE`. Sin documentos se devuelve `null` y conteos en cero. Cada fila de documento cuenta, incluidas las versiones anteriores que sigan almacenadas. Se reutiliza la normalización de tags de SCRUM-16 para deduplicar cargos sin perder el nombre visible.
-- El controlador conserva `RolesGuard` con `RRHH` y `SUPER_ADMIN`, de acuerdo con el caso de uso de RRHH y los permisos del módulo. La ruta omite el DNI y el teléfono y no registra la búsqueda ni los datos de trabajadores en logs de aplicación.
+- Primero se agrupan las cargas visibles por `documentoTipoId` y se elige su mejor color persistido (`VERDE > AMARILLO > ROJO`). Los conteos suman tipos y el peor color entre tipos sigue `ROJO > AMARILLO > VERDE`. Sin documentos se devuelve `null` y conteos en cero. Se reutiliza la normalización de tags de SCRUM-16 para deduplicar cargos sin perder el nombre visible.
+- El controlador conserva `RolesGuard` con `RRHH` y `SUPER_ADMIN`. Jira identifica a RRHH en la historia de usuario y sus cuatro criterios de aceptación no enumeran roles adicionales. El acceso de `SUPER_ADMIN` responde a la política del módulo de trabajadores. Se mantiene el `403` para OPERACIONES, GERENCIA y TRABAJADOR. La ruta omite el DNI y el teléfono y no registra la búsqueda ni los datos de trabajadores en logs de aplicación. [SCRUM-17](https://fabianandrealv852.atlassian.net/browse/SCRUM-17)
+
+## Revisión de renovaciones y fecha del semáforo
+
+Se implementó la opción A, mejor evidencia por tipo. La consulta SQL construye su prioridad con `PRIORIDAD_EVIDENCIA`, la misma definición que usa la matriz de SCRUM-14 para elegir el documento que respalda un requisito. La matriz sigue evaluando las fechas y la búsqueda sigue usando el color persistido. La regla de selección es compartida. Los resultados pueden diferir mientras haya colores guardados pendientes de actualización.
+
+La granularidad depende del catálogo. `DocumentoTipo` tiene un ID propio y `categoria` permite agrupar cursos o certificados. El seed separa DNI, antecedentes, examen médico y licencia. Tanto el alta como los requisitos de la matriz apuntan al ID concreto. Si dos cursos o certificados distintos reutilizan un ID genérico, la búsqueda los colapsa y una evidencia verde puede cubrir otra roja. Esa distinción requiere configurar un tipo por requisito independiente.
+
+`Documento.createdAt` indica cuándo se creó la fila. El worker cambia `estado_semaforo` sin persistir la fecha de ese cambio. `TrabajadorEstadoContexto.calculadoEn` identifica un recálculo de acreditación por minera y cargo, que también puede ejecutarse al subir un documento. Se conserva la respuesta sin fecha de actualización del semáforo. Para incorporarla, se puede registrar `estadoActualizadoEn` al calcular el color inicial y cuando cambie, dejando el dato histórico como desconocido hasta contar con una actualización verificable.
+
+La guía aclara que `FALTANTE` pertenece a la matriz por minera y cargo y queda fuera de `peorEstado`.
 
 ## Dependencias e índices
 
@@ -28,7 +38,8 @@ Se comparó la necesidad de un índice nuevo con el plan y el tiempo real de la 
 |---|---|
 | Coincidencia de apellido | Suite PostgreSQL con términos en mayúsculas, minúsculas, tildes compuestas y descompuestas, subcadenas y `%` o `_` literales. |
 | Paginación y estado | Suite PostgreSQL con orden determinista, total de coincidencias, página fuera de rango, filtro de inactivos y permanencia de `BLOQUEADO_TRANSPORTE`. |
-| Alertas y cargos | Suite PostgreSQL con prioridad de los tres colores, conteos separados, ausencia de documentos, cargos sin duplicados y verificación de que el DNI y el teléfono se omiten. Los documentos vencen en 2099 para comprobar que se respetan los colores ya guardados. |
+| Alertas y cargos | Suite PostgreSQL con prioridad de los tres colores, conteos separados por tipo, ausencia de documentos, cargos sin duplicados y verificación de que el DNI y el teléfono se omiten. Los casos previos usan fechas futuras para comprobar que se respetan los colores guardados. |
+| Mejor evidencia por tipo | Cuatro casos PostgreSQL nuevos. Licencia vencida con otra vigente queda verde y sin rojos. Amarillo y verde del mismo tipo quedan verdes. Rojo y dos amarillos del mismo tipo cuentan como un amarillo. Dos filas de un tipo rojo y otro tipo verde dejan un solo rojo. |
 | Autorización | `trabajadores.controller.spec.ts` ejecuta `RolesGuard` y verifica el `403` para OPERACIONES, GERENCIA y TRABAJADOR. Comprueba también los valores predeterminados y el rechazo `400` de parámetros inválidos. |
 
 CI activa `busqueda-trabajadores.postgres.spec.ts` con `SCRUM17_TEST_DATABASE_URL` apuntando al servicio PostgreSQL 15 del workflow, después de aplicar las migraciones. Para reproducirla localmente, apunta esa variable exclusivamente a una base de pruebas con migraciones aplicadas y ejecuta `npm test -- --runInBand`. Sin la variable se omite esa suite. En la medición local se verificaron además los códigos HTTP de los tres roles denegados con JWT firmado, RLS habilitado y `minera_app` sin bypass. También se confirmó `200` para SUPER_ADMIN y `401` sin token.
@@ -36,7 +47,7 @@ CI activa `busqueda-trabajadores.postgres.spec.ts` con `SCRUM17_TEST_DATABASE_UR
 ## Pendientes y límites
 
 - La medición se hizo en localhost con datos ficticios y solicitudes secuenciales. Queda por medir la latencia y concurrencia en el entorno de destino. El presupuesto de 500 ms no se usa como aserción de CI.
-- La búsqueda muestra el estado de la última actualización del documento. La frecuencia del worker y la reconciliación de documentos anteriores conservan el alcance de sus respectivas historias.
+- Quedan pendientes la relación de reemplazo explícito entre documentos y el campo `estadoActualizadoEn`. La respuesta se basa en el color persistido y en el catálogo existente.
 - La consulta excluye datos personales de los logs de aplicación. Queda por verificar que el entorno de destino omita los parámetros sensibles de la URL en sus registros de acceso.
 - La suite de CI comprueba la consulta con el usuario de su base de prueba. La prueba HTTP con un rol sin bypass de RLS se ejecutó en la base temporal local. No se aplicaron migraciones en Supabase.
 
@@ -47,19 +58,21 @@ CI activa `busqueda-trabajadores.postgres.spec.ts` con `SCRUM17_TEST_DATABASE_UR
 
 ## Medición con 600 trabajadores
 
-PostgreSQL 16 temporal en localhost con RLS activo y JWT de RRHH. Se sembraron 600 trabajadores ficticios, incluidos 30 inactivos, 6 000 documentos con colores persistidos y 1 800 vínculos con tags. Se actualizaron las estadísticas con `ANALYZE` y se midió el tiempo desde la solicitud HTTP hasta la lectura del JSON. Cada perfil tuvo 30 solicitudes secuenciales después de la primera solicitud amplia.
+Se repitió la medición con la regla de mejor evidencia por tipo en PostgreSQL 16 temporal, con RLS activo y JWT de RRHH. La base tenía 600 trabajadores ficticios, incluidos 30 inactivos, 6 000 documentos con colores persistidos y 1 800 vínculos con tags. Los diez documentos de cada trabajador compartían un tipo en esta medición. Se midió desde la solicitud HTTP hasta la lectura del JSON. Cada perfil tuvo 30 solicitudes secuenciales después de la primera solicitud amplia.
 
 | Perfil | Coincidencias | Tamaño de página | p50 | p95 | Máximo |
 |---|---:|---:|---:|---:|---:|
-| Fragmento de una letra | 570 | 100 | 17,64 ms | 22,11 ms | 22,70 ms |
-| Apellido sin tilde | 190 | 25 | 8,65 ms | 16,15 ms | 16,42 ms |
+| Fragmento de una letra | 570 | 100 | 24,43 ms | 28,77 ms | 33,96 ms |
+| Apellido sin tilde | 190 | 25 | 12,86 ms | 17,20 ms | 18,09 ms |
 
-La primera solicitud amplia tardó **75,91 ms**. En `EXPLAIN (ANALYZE)` la consulta amplia tardó **17,602 ms**. PostgreSQL recorrió `trabajador` secuencialmente y usó `documento_trabajador_id_idx` y `trabajador_tag_trabajador_id_tag_id_key` para las relaciones. Con ese resultado se conserva el esquema actual para el volumen de 600 trabajadores.
+La primera solicitud amplia tardó **74,74 ms**. En `EXPLAIN (ANALYZE)` la consulta amplia tardó **21,016 ms**. PostgreSQL recorrió `trabajador` secuencialmente y usó `documento_trabajador_id_idx` y `trabajador_tag_trabajador_id_tag_id_key` para las relaciones. Con ese resultado se conserva el esquema actual para el volumen de 600 trabajadores.
 
-## Resultados finales
+## Resultados finales de la revisión
 
 | Comando | Resultado local |
 |---|---|
-| `npm run lint` | Correcto. |
-| `npm run build` | Correcto. |
-| `npm test -- --runInBand` con PostgreSQL temporal | 14 suites y 156 pruebas aprobadas. |
+| `npm run lint` | Correcto, salida `0`. |
+| `npm run build` | Correcto, salida `0`. |
+| `npm test -- --runInBand` con PostgreSQL 16 temporal | 14 suites y 160 pruebas aprobadas, salida `0`. |
+
+Se reutilizó la base temporal ya preparada para SCRUM-17. Durante esta revisión no se aplicaron migraciones.

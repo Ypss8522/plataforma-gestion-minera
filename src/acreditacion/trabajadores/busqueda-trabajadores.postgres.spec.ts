@@ -10,8 +10,17 @@ const suite = url ? describe : describe.skip;
 suite('SCRUM-17 con PostgreSQL', () => {
   const codigo = randomUUID().slice(0, 8);
   const empresaId = randomUUID();
-  const documentoTipoId = randomUUID();
+  const catalogo = [
+    { nombre: 'Licencia A-III', categoria: 'LICENCIA' },
+    { nombre: 'Examen médico', categoria: 'MEDICO' },
+    { nombre: 'Curso de seguridad', categoria: 'CURSO' },
+    { nombre: 'Curso de transporte', categoria: 'CURSO' },
+    { nombre: 'Curso de inducción', categoria: 'CURSO' },
+    { nombre: 'DNI', categoria: 'IDENTIDAD' },
+  ] satisfies Pick<Prisma.DocumentoTipoCreateManyInput, 'nombre' | 'categoria'>[];
+  const tiposDocumento = catalogo.map(tipo => ({ ...tipo, id: randomUUID() }));
   const ids = ['rojo', 'amarillo', 'verde', 'sinDocumentos', 'inactivo', 'otro'].map(() => randomUUID());
+  const idsEvidencia = Array.from({ length: 4 }, () => randomUUID());
   const tagIds = [randomUUID(), randomUUID(), randomUUID()];
   const actor: JwtPayload = { usuarioId: 'rrhh-prueba', rol: 'RRHH', email: 'rrhh@example.test', empresaId, trabajadorId: null };
   let prisma: PrismaService;
@@ -28,20 +37,27 @@ suite('SCRUM-17 con PostgreSQL', () => {
       { nombres: 'Diego', apellidos: `Pérez ${codigo}` },
       { nombres: 'Eva', apellidos: `Pérez ${codigo}`, estadoGeneral: EstadoGeneralTrabajador.INACTIVO },
       { nombres: 'Felipe', apellidos: `Quispe ${codigo}` },
+      ...['Ana', 'Bruno', 'Carla', 'Diego'].map(nombres => ({ nombres, apellidos: `Renovación ${codigo}` })),
     ];
-    const doc = (trabajadorId: string, estadoSemaforo: EstadoSemaforo): Prisma.DocumentoCreateManyInput => ({
-      trabajadorId, documentoTipoId, estadoSemaforo, archivoUrl: 'dato-ficticio', fechaVencimiento: new Date('2099-01-01'),
+    const doc = (trabajadorId: string, tipo: number, estadoSemaforo: EstadoSemaforo, vencimiento = '2099-01-01'): Prisma.DocumentoCreateManyInput => ({
+      trabajadorId, documentoTipoId: tiposDocumento[tipo].id, estadoSemaforo,
+      archivoUrl: 'dato-ficticio', fechaVencimiento: new Date(vencimiento),
     });
+    const todosIds = [...ids, ...idsEvidencia];
     await prisma.$transaction(async tx => {
       await tx.empresa.create({ data: { id: empresaId, razonSocial: 'Empresa ficticia SCRUM-17', ruc: `prueba-${codigo}` } });
-      await tx.documentoTipo.create({ data: { id: documentoTipoId, nombre: 'Tipo ficticio SCRUM-17', categoria: 'CURSO' } });
+      await tx.documentoTipo.createMany({ data: tiposDocumento });
       await tx.trabajador.createMany({ data: datos.map((dato, i) => ({
-        ...dato, id: ids[i], dni: String(dniInicial + i), empresaId, fechaIngreso: new Date('2026-01-01'),
+        ...dato, id: todosIds[i], dni: String(dniInicial + i), empresaId, fechaIngreso: new Date('2026-01-01'),
       })) });
       await tx.documento.createMany({ data: [
-        doc(ids[0], 'ROJO'), doc(ids[0], 'ROJO'), doc(ids[0], 'AMARILLO'),
-        doc(ids[0], 'AMARILLO'), doc(ids[0], 'AMARILLO'), doc(ids[0], 'VERDE'),
-        doc(ids[1], 'AMARILLO'), doc(ids[1], 'VERDE'), doc(ids[2], 'VERDE'),
+        doc(ids[0], 0, 'ROJO'), doc(ids[0], 1, 'ROJO'), doc(ids[0], 2, 'AMARILLO'),
+        doc(ids[0], 3, 'AMARILLO'), doc(ids[0], 4, 'AMARILLO'), doc(ids[0], 5, 'VERDE'),
+        doc(ids[1], 0, 'AMARILLO'), doc(ids[1], 1, 'VERDE'), doc(ids[2], 0, 'VERDE'),
+        doc(idsEvidencia[0], 0, 'ROJO', '2025-01-01'), doc(idsEvidencia[0], 0, 'VERDE'),
+        doc(idsEvidencia[1], 2, 'AMARILLO'), doc(idsEvidencia[1], 2, 'VERDE'),
+        doc(idsEvidencia[2], 2, 'ROJO'), doc(idsEvidencia[2], 2, 'AMARILLO'), doc(idsEvidencia[2], 2, 'AMARILLO'),
+        doc(idsEvidencia[3], 2, 'ROJO'), doc(idsEvidencia[3], 2, 'ROJO'), doc(idsEvidencia[3], 3, 'VERDE'),
       ] });
       await tx.tag.createMany({ data: [
         { id: tagIds[0], nombre: `Supervisor ${codigo}` },
@@ -56,10 +72,10 @@ suite('SCRUM-17 con PostgreSQL', () => {
     try {
       await prisma.$transaction(async tx => {
         await tx.trabajadorTag.deleteMany({ where: { trabajadorId: { in: ids } } });
-        await tx.documento.deleteMany({ where: { trabajadorId: { in: ids } } });
+        await tx.documento.deleteMany({ where: { trabajadorId: { in: [...ids, ...idsEvidencia] } } });
         await tx.trabajador.deleteMany({ where: { empresaId } });
         await tx.tag.deleteMany({ where: { id: { in: tagIds } } });
-        await tx.documentoTipo.deleteMany({ where: { id: documentoTipoId } });
+        await tx.documentoTipo.deleteMany({ where: { id: { in: tiposDocumento.map(tipo => tipo.id) } } });
         await tx.empresa.deleteMany({ where: { id: empresaId } });
       });
     } finally {
@@ -84,7 +100,7 @@ suite('SCRUM-17 con PostgreSQL', () => {
     await expect(buscar(`rez ${codigo}`, { pagina: 3, limite: 2 })).resolves.toEqual({ total: 4, trabajadores: [], pagina: 3, limite: 2 });
   });
 
-  it('usa los colores persistidos, cuenta documentos y deduplica cargos sin exponer DNI', async () => {
+  it('usa los colores persistidos, cuenta tipos distintos y deduplica cargos sin exponer DNI', async () => {
     const { trabajadores } = await buscar(`rez ${codigo}`);
     expect(trabajadores.map(({ peorEstado, documentosAmarillos, documentosRojos }) =>
       [peorEstado, documentosAmarillos, documentosRojos])).toEqual([
@@ -94,6 +110,17 @@ suite('SCRUM-17 con PostgreSQL', () => {
       .toEqual([`mecánico ${codigo}`, `supervisor ${codigo}`]);
     expect(trabajadores[0]).not.toHaveProperty('dni');
     expect(trabajadores[0]).not.toHaveProperty('telefono');
+  });
+
+  it.each([
+    ['licencia vencida con renovación vigente', 0, 'VERDE', 0, 0],
+    ['amarillo y verde del mismo tipo', 1, 'VERDE', 0, 0],
+    ['rojo y amarillos del mismo tipo', 2, 'AMARILLO', 1, 0],
+    ['un tipo rojo con dos cargas y otro verde', 3, 'ROJO', 0, 1],
+  ])('selecciona la mejor evidencia por tipo para %s', async (_caso, indice, peorEstado, documentosAmarillos, documentosRojos) => {
+    const resultado = await buscar(`renovacion ${codigo}`);
+    expect(resultado.trabajadores.find(({ id }) => id === idsEvidencia[indice]))
+      .toMatchObject({ peorEstado, documentosAmarillos, documentosRojos });
   });
 
   it('excluye inactivos por defecto y los incluye cuando se solicita', async () => {

@@ -1,4 +1,5 @@
 import { EstadoGeneralTrabajador, EstadoSemaforo, Prisma } from '@prisma/client';
+import { PRIORIDAD_EVIDENCIA } from '../utils/evidencia-documental.util';
 import { BuscarTrabajadoresDto, normalizarTag } from './trabajadores.dto';
 
 type TrabajadorEncontrado = {
@@ -13,6 +14,9 @@ type TrabajadorEncontrado = {
 };
 
 type ResultadoBusqueda = { total: number; trabajadores: TrabajadorEncontrado[] };
+
+const opcionesEvidencia = Prisma.join(Object.entries(PRIORIDAD_EVIDENCIA).map(([color, prioridad]) =>
+  Prisma.sql`WHEN ${color}::text THEN ${prioridad}::int`), ' ');
 
 function normalizarApellido(apellido: Prisma.Sql) {
   return Prisma.sql`lower(regexp_replace(normalize(${apellido}, NFD), U&'[\\0300-\\036F]', '', 'g'))`;
@@ -50,10 +54,14 @@ export async function buscarTrabajadoresPorApellido(tx: Prisma.TransactionClient
       FROM pagina p
       CROSS JOIN LATERAL (
         SELECT COUNT(*)::int AS total,
-          (COUNT(*) FILTER (WHERE estado_semaforo = 'AMARILLO'))::int AS amarillos,
-          (COUNT(*) FILTER (WHERE estado_semaforo = 'ROJO'))::int AS rojos
-        FROM documento
-        WHERE trabajador_id = p.id
+          (COUNT(*) FILTER (WHERE prioridad = ${PRIORIDAD_EVIDENCIA.AMARILLO}))::int AS amarillos,
+          (COUNT(*) FILTER (WHERE prioridad = ${PRIORIDAD_EVIDENCIA.ROJO}))::int AS rojos
+        FROM (
+          SELECT MAX(CASE estado_semaforo::text ${opcionesEvidencia} END) AS prioridad
+          FROM documento
+          WHERE trabajador_id = p.id
+          GROUP BY documento_tipo_id
+        ) evidencia_por_tipo
       ) d
     )
     SELECT (SELECT COUNT(*)::int FROM coincidencias) AS total,
