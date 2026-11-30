@@ -8,7 +8,7 @@ import { CurrentUser, JwtPayload } from '../../common/decorators/current-user.de
 import { Roles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { MAX_ARCHIVO_TRABAJADORES } from './importacion-trabajadores.parser';
-import { CrearTrabajadorDto, EditarTrabajadorDto, ImportarTrabajadoresDto, ListarTrabajadoresDto } from './trabajadores.dto';
+import { BuscarTrabajadoresDto, CrearTrabajadorDto, EditarTrabajadorDto, ImportarTrabajadoresDto, ListarTrabajadoresDto } from './trabajadores.dto';
 import { TrabajadoresService } from './trabajadores.service';
 
 @Controller('api/v1/trabajadores')
@@ -20,6 +20,11 @@ export class TrabajadoresController {
   @Get()
   listar(@Query() filtros: ListarTrabajadoresDto, @CurrentUser() actor: JwtPayload) {
     return this.trabajadores.listar(filtros, actor);
+  }
+
+  @Get('buscar')
+  buscar(@Query() filtros: BuscarTrabajadoresDto, @CurrentUser() actor: JwtPayload) {
+    return this.trabajadores.buscar(filtros, actor);
   }
 
   @Get(':id')

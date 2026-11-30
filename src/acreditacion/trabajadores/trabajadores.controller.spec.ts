@@ -6,11 +6,11 @@ import { RolUsuario } from '@prisma/client';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { PrismaService } from '../../prisma/prisma.service';
 import { TrabajadoresController } from './trabajadores.controller';
-import { CrearTrabajadorDto, EditarTrabajadorDto } from './trabajadores.dto';
+import { BuscarTrabajadoresDto, CrearTrabajadorDto, EditarTrabajadorDto } from './trabajadores.dto';
 import { TrabajadoresService } from './trabajadores.service';
 
 const guard = new RolesGuard(new Reflector());
-const rutas = ['listar', 'obtener', 'crear', 'importar', 'editar', 'darDeBaja'] as const;
+const rutas = ['listar', 'buscar', 'obtener', 'crear', 'importar', 'editar', 'darDeBaja'] as const;
 const pipe = new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true });
 const alta = { empresaId: 'a064a930-c6f2-41f7-bafa-6263ed497ded', dni: '01234567', nombres: 'Ana', apellidos: 'Prueba', fechaIngreso: '2026-02-03' };
 
@@ -60,4 +60,16 @@ it('admite limpiar campos opcionales pero rechaza sustituir tags o campos obliga
     .resolves.toMatchObject({ telefono: null, fechaNacimiento: null, tags: [] });
   await expect(pipe.transform({ tags: null }, metadata)).rejects.toThrow();
   await expect(pipe.transform({ dni: null }, metadata)).rejects.toThrow();
+});
+
+it('valida el apellido, la paginación y el booleano de búsqueda', async () => {
+  const metadata = { type: 'query', metatype: BuscarTrabajadoresDto } as const;
+  await expect(pipe.transform({ apellido: '  PÉREZ  ' }, metadata))
+    .resolves.toMatchObject({ apellido: 'PÉREZ', pagina: 1, limite: 25, incluirInactivos: false });
+  await expect(pipe.transform({ apellido: 'per', pagina: '2', limite: '100', incluirInactivos: 'true' }, metadata))
+    .resolves.toMatchObject({ apellido: 'per', pagina: 2, limite: 100, incluirInactivos: true });
+  for (const consulta of [{}, { apellido: ' ' }, { apellido: '123' }, { apellido: 'per', pagina: '0' },
+    { apellido: 'per', limite: '101' }, { apellido: 'per', incluirInactivos: '1' }]) {
+    await expect(pipe.transform(consulta, metadata)).rejects.toMatchObject({ status: HttpStatus.BAD_REQUEST });
+  }
 });

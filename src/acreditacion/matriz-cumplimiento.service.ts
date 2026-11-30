@@ -3,9 +3,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { EstadoSemaforo, RolUsuario } from '@prisma/client';
+import { RolUsuario } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { JwtPayload } from '../common/decorators/current-user.decorator';
+import { PRIORIDAD_EVIDENCIA, PRIORIDAD_EVIDENCIA_MAXIMA } from './utils/evidencia-documental.util';
 import {
   calcularAvanceContexto,
   recalcularSemaforoDocumento,
@@ -219,14 +220,13 @@ export class MatrizCumplimientoService {
 
       for (let i = 1; i < docsCargados.length; i++) {
         const evaluacion = recalcularSemaforoDocumento(docsCargados[i], fechaRef);
-        // Si encontramos uno VERDE, lo tomamos de inmediato
-        if (evaluacion.estado === EstadoSemaforo.VERDE) {
+        const prioridad = PRIORIDAD_EVIDENCIA[evaluacion.estado];
+        if (prioridad === PRIORIDAD_EVIDENCIA_MAXIMA) {
           docElegido = docsCargados[i];
           mejorEvaluacion = evaluacion;
           break;
         }
-        // Si no, preferimos AMARILLO sobre ROJO
-        if (evaluacion.estado === EstadoSemaforo.AMARILLO && mejorEvaluacion.estado === EstadoSemaforo.ROJO) {
+        if (prioridad > PRIORIDAD_EVIDENCIA[mejorEvaluacion.estado]) {
           docElegido = docsCargados[i];
           mejorEvaluacion = evaluacion;
         }
@@ -286,4 +286,57 @@ export class MatrizCumplimientoService {
       documentosFaltantesOEnAlerta: faltantesOEnAlerta,
     };
   }
+
+  /**
+   * SCRUM-15 — Evalúa si un candidato cumple al 100% los requisitos para un cargo en una minera.
+   * Reutiliza la lógica de matriz-cumplimiento.
+   */
+  async evaluarCandidatoCargo(params: {
+    trabajadorId: string;
+    mineraId: string;
+    cargoId: string;
+    actor: JwtPayload;
+    fechaReferencia?: Date;
+  }): Promise<EvaluacionCandidatoResponse> {
+    const matriz = await this.obtenerMatrizCumplimiento(params);
+
+    return {
+      cumple: matriz.es100Porciento,
+      porcentajeAvance: matriz.porcentajeAvance,
+      trabajador: matriz.trabajador,
+      minera: matriz.minera,
+      cargo: matriz.cargo,
+      versionMatriz: matriz.versionMatriz,
+      totalRequisitos: matriz.totalRequisitos,
+      requisitosCumplidos: matriz.cumplidosEnVerde,
+      faltantes: matriz.documentosFaltantesOEnAlerta,
+      requisitos: matriz.requisitos,
+    };
+  }
 }
+
+export interface EvaluacionCandidatoResponse {
+  cumple: boolean;
+  porcentajeAvance: number;
+  trabajador: {
+    id: string;
+    dni: string;
+    nombres: string;
+    apellidos: string;
+    estadoGeneral: string;
+  };
+  minera: {
+    id: string;
+    nombre: string;
+  };
+  cargo: {
+    id: string;
+    nombre: string;
+  };
+  versionMatriz: number;
+  totalRequisitos: number;
+  requisitosCumplidos: number;
+  faltantes: DocumentoAlertaFaltante[];
+  requisitos: DetalleRequisitoCumplimiento[];
+}
+
