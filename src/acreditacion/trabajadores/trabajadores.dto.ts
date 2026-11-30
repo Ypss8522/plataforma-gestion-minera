@@ -2,7 +2,7 @@ import { PartialType } from '@nestjs/mapped-types';
 import { EstadoGeneralTrabajador } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import {
-  ArrayMaxSize, ArrayUnique, IsArray, IsDateString, IsEnum, IsInt, IsNotEmpty,
+  ArrayMaxSize, ArrayUnique, IsArray, IsBoolean, IsDateString, IsEnum, IsInt, IsNotEmpty,
   IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min,
   ValidateIf,
 } from 'class-validator';
@@ -72,7 +72,7 @@ export class EditarTrabajadorDto extends PartialType(DatosTrabajadorDto, { skipN
   estadoGeneral?: EstadoGeneralTrabajador;
 }
 
-export class ListarTrabajadoresDto {
+class PaginacionTrabajadoresDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
@@ -84,10 +84,28 @@ export class ListarTrabajadoresDto {
   @Min(1)
   @Max(100)
   limite = 25;
+}
 
+export class ListarTrabajadoresDto extends PaginacionTrabajadoresDto {
   @IsOptional()
   @IsEnum(EstadoGeneralTrabajador)
   estadoGeneral?: EstadoGeneralTrabajador;
+}
+
+export class BuscarTrabajadoresDto extends PaginacionTrabajadoresDto {
+  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
+  @IsString()
+  @MaxLength(120)
+  @Matches(/^(?=[^\p{Cc}]*\p{L})[^\p{Cc}]+$/u, { message: 'El apellido debe contener al menos una letra y no puede incluir caracteres de control.' })
+  apellido!: string;
+
+  @Transform(({ value }) => {
+    if (value === 'true') return true;
+    if (value === 'false') return false;
+    return value;
+  })
+  @IsBoolean()
+  incluirInactivos = false;
 }
 
 export class ImportarTrabajadoresDto {
