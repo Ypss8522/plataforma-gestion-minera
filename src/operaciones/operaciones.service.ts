@@ -1,11 +1,317 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AgregarMiembroDto } from './dto/agregar-miembro.dto';
+import { CrearFrenteTrabajoDto } from './dto/crear-frente-trabajo.dto';
+import { ActualizarFrenteTrabajoDto } from './dto/actualizar-frente-trabajo.dto';
+import { FiltrarFrentesDto } from './dto/filtrar-frentes.dto';
+import { ActualizarMiembroDto } from './dto/actualizar-miembro.dto';
 import { JwtPayload } from '../common/decorators/current-user.decorator';
+import { RolEnFrente } from '@prisma/client';
 
 @Injectable()
 export class OperacionesService {
   constructor(private readonly prisma: PrismaService) {}
+
+  // ----------------------------------------------------
+  // FRENTES DE TRABAJO (CRUD)
+  // ----------------------------------------------------
+
+  async crearFrenteTrabajo(dto: CrearFrenteTrabajoDto) {
+    const minera = await this.prisma.minera.findUnique({
+      where: { id: dto.mineraId },
+    });
+    if (!minera) {
+      throw new NotFoundException({
+        error: { code: 'MINERA_NO_ENCONTRADA', message: 'La empresa minera especificada no existe.' },
+      });
+    }
+
+    if (dto.fechaFin && new Date(dto.fechaFin) < new Date(dto.fechaInicio)) {
+      throw new ConflictException({
+        error: {
+          code: 'FECHA_FIN_INVALIDA',
+          message: 'La fecha de fin no puede ser anterior a la fecha de inicio.',
+        },
+      });
+    }
+
+    return this.prisma.frenteTrabajo.create({
+      data: {
+        mineraId: dto.mineraId,
+        nombre: dto.nombre,
+        fechaInicio: new Date(dto.fechaInicio),
+        fechaFin: dto.fechaFin ? new Date(dto.fechaFin) : null,
+        estado: dto.estado ?? 'PLANIFICADO',
+      },
+      include: {
+        minera: { select: { id: true, nombre: true } },
+        _count: { select: { miembros: true } },
+      },
+    });
+  }
+
+  async listarFrentesTrabajo(filtros?: FiltrarFrentesDto) {
+    const where: any = {};
+
+    if (filtros?.mineraId) {
+      where.mineraId = filtros.mineraId;
+    }
+    if (filtros?.estado) {
+      where.estado = filtros.estado;
+    }
+    if (filtros?.desde || filtros?.hasta) {
+      where.fechaInicio = {};
+      if (filtros.desde) {
+        where.fechaInicio.gte = new Date(filtros.desde);
+      }
+      if (filtros.hasta) {
+        where.fechaInicio.lte = new Date(filtros.hasta);
+      }
+    }
+
+    return this.prisma.frenteTrabajo.findMany({
+      where,
+      orderBy: { fechaInicio: 'desc' },
+      include: {
+        minera: { select: { id: true, nombre: true } },
+        _count: { select: { miembros: true } },
+      },
+    });
+  }
+
+  async obtenerFrenteTrabajo(id: string) {
+    const frente = await this.prisma.frenteTrabajo.findUnique({
+      where: { id },
+      include: {
+        minera: { select: { id: true, nombre: true } },
+        miembros: {
+          include: {
+            trabajador: {
+              select: {
+                id: true,
+                nombres: true,
+                apellidos: true,
+                dni: true,
+              },
+            },
+          },
+          orderBy: { asignadoEn: 'asc' },
+        },
+      },
+    });
+
+    if (!frente) {
+      throw new NotFoundException({
+        error: { code: 'FRENTE_NO_ENCONTRADO', message: 'El frente de trabajo no existe.' },
+      });
+    }
+
+    return frente;
+  }
+
+  async actualizarFrenteTrabajo(id: string, dto: ActualizarFrenteTrabajoDto) {
+    const frente = await this.prisma.frenteTrabajo.findUnique({ where: { id } });
+    if (!frente) {
+      throw new NotFoundException({
+        error: { code: 'FRENTE_NO_ENCONTRADO', message: 'El frente de trabajo no existe.' },
+      });
+    }
+
+    const nuevaFechaInicio = dto.fechaInicio ? new Date(dto.fechaInicio) : frente.fechaInicio;
+    const nuevaFechaFin = dto.fechaFin !== undefined ? (dto.fechaFin ? new Date(dto.fechaFin) : null) : frente.fechaFin;
+
+    if (nuevaFechaFin && nuevaFechaFin < nuevaFechaInicio) {
+      throw new ConflictException({
+        error: {
+          code: 'FECHA_FIN_INVALIDA',
+          message: 'La fecha de fin no puede ser anterior a la fecha de inicio.',
+        },
+      });
+    }
+
+    const data: any = {};
+    if (dto.nombre !== undefined) data.nombre = dto.nombre;
+    if (dto.fechaInicio !== undefined) data.fechaInicio = new Date(dto.fechaInicio);
+    if (dto.fechaFin !== undefined) data.fechaFin = dto.fechaFin ? new Date(dto.fechaFin) : null;
+    if (dto.estado !== undefined) data.estado = dto.estado;
+
+    return this.prisma.frenteTrabajo.update({
+      where: { id },
+      data,
+      include: {
+        minera: { select: { id: true, nombre: true } },
+        _count: { select: { miembros: true } },
+      },
+    });
+  }
+
+  async eliminarFrenteTrabajo(id: string) {
+    const frente = await this.prisma.frenteTrabajo.findUnique({
+      where: { id },
+      include: { _count: { select: { miembros: true } } },
+    });
+
+    if (!frente) {
+      throw new NotFoundException({
+        error: { code: 'FRENTE_NO_ENCONTRADO', message: 'El frente de trabajo no existe.' },
+      });
+    }
+
+    if (frente._count.miembros > 0) {
+      throw new ConflictException({
+        error: {
+          code: 'FRENTE_CON_MIEMBROS',
+          message: 'No se puede eliminar un frente de trabajo con miembros asignados. Elimine o reasigne los miembros primero.',
+        },
+      });
+    }
+
+    await this.prisma.frenteTrabajo.delete({ where: { id } });
+    return { success: true, message: 'Frente de trabajo eliminado correctamente.' };
+  }
+
+  // ----------------------------------------------------
+  // GESTIÓN DE MIEMBROS Y ASIGNACIONES
+  // ----------------------------------------------------
+
+  async listarMiembrosFrente(frenteTrabajoId: string) {
+    const frente = await this.prisma.frenteTrabajo.findUnique({ where: { id: frenteTrabajoId } });
+    if (!frente) {
+      throw new NotFoundException({
+        error: { code: 'FRENTE_NO_ENCONTRADO', message: 'El frente de trabajo no existe.' },
+      });
+    }
+
+    return this.prisma.frenteTrabajoMiembro.findMany({
+      where: { frenteTrabajoId },
+      include: {
+        trabajador: {
+          select: {
+            id: true,
+            nombres: true,
+            apellidos: true,
+            dni: true,
+          },
+        },
+      },
+      orderBy: { asignadoEn: 'asc' },
+    });
+  }
+
+  async actualizarMiembroFrente(
+    frenteTrabajoId: string,
+    miembroId: string,
+    dto: ActualizarMiembroDto,
+  ) {
+    const miembro = await this.prisma.frenteTrabajoMiembro.findFirst({
+      where: { id: miembroId, frenteTrabajoId },
+    });
+
+    if (!miembro) {
+      throw new NotFoundException({
+        error: { code: 'MIEMBRO_NO_ENCONTRADO', message: 'El miembro no existe en este frente de trabajo.' },
+      });
+    }
+
+    // Regla: Un solo líder por frente
+    if (dto.rolEnFrente === RolEnFrente.LIDER && miembro.rolEnFrente !== RolEnFrente.LIDER) {
+      const liderExistente = await this.prisma.frenteTrabajoMiembro.findFirst({
+        where: {
+          frenteTrabajoId,
+          rolEnFrente: RolEnFrente.LIDER,
+          id: { not: miembroId },
+        },
+      });
+
+      if (liderExistente) {
+        throw new ConflictException({
+          error: {
+            code: 'LIDER_YA_EXISTE',
+            message: 'El frente de trabajo ya cuenta con un líder asignado. Solo se permite un líder por frente.',
+          },
+        });
+      }
+    }
+
+    return this.prisma.frenteTrabajoMiembro.update({
+      where: { id: miembroId },
+      data: {
+        ...(dto.rolEnFrente && { rolEnFrente: dto.rolEnFrente }),
+        ...(dto.tipoAsignacion && { tipoAsignacion: dto.tipoAsignacion }),
+      },
+      include: {
+        trabajador: {
+          select: {
+            id: true,
+            nombres: true,
+            apellidos: true,
+            dni: true,
+          },
+        },
+      },
+    });
+  }
+
+  async removerMiembroFrente(frenteTrabajoId: string, miembroId: string) {
+    const miembro = await this.prisma.frenteTrabajoMiembro.findFirst({
+      where: { id: miembroId, frenteTrabajoId },
+    });
+
+    if (!miembro) {
+      throw new NotFoundException({
+        error: { code: 'MIEMBRO_NO_ENCONTRADO', message: 'El miembro no existe en este frente de trabajo.' },
+      });
+    }
+
+    await this.prisma.frenteTrabajoMiembro.delete({ where: { id: miembroId } });
+    return { success: true, message: 'Miembro removido exitosamente del frente de trabajo.' };
+  }
+
+  async obtenerHistorialOverrides(frenteTrabajoId: string) {
+    const frente = await this.prisma.frenteTrabajo.findUnique({ where: { id: frenteTrabajoId } });
+    if (!frente) {
+      throw new NotFoundException({
+        error: { code: 'FRENTE_NO_ENCONTRADO', message: 'El frente de trabajo no existe.' },
+      });
+    }
+
+    const miembrosConOverride = await this.prisma.frenteTrabajoMiembro.findMany({
+      where: {
+        frenteTrabajoId,
+        fueOverride: true,
+      },
+      include: {
+        trabajador: {
+          select: {
+            id: true,
+            nombres: true,
+            apellidos: true,
+            dni: true,
+          },
+        },
+      },
+      orderBy: { asignadoEn: 'desc' },
+    });
+
+    return {
+      frenteTrabajoId,
+      frenteNombre: frente.nombre,
+      totalOverrides: miembrosConOverride.length,
+      overrides: miembrosConOverride.map((m) => ({
+        miembroId: m.id,
+        trabajador: m.trabajador,
+        rolEnFrente: m.rolEnFrente,
+        tipoAsignacion: m.tipoAsignacion,
+        asignadoEn: m.asignadoEn,
+        overridePor: m.overridePor,
+        overrideMotivo: m.overrideMotivo,
+      })),
+    };
+  }
+
+  // ----------------------------------------------------
+  // BUSQUEDA Y ASIGNACIÓN CON RN-04
+  // ----------------------------------------------------
 
   async buscarPorCompetencia(params: {
     tags: string[];
@@ -49,6 +355,21 @@ export class OperacionesService {
       throw new NotFoundException({
         error: { code: 'FRENTE_NO_ENCONTRADO', message: 'El frente de trabajo no existe.' },
       });
+    }
+
+    // Regla: Un solo líder por frente (verificar si ya existe un líder asignado si el rol a asignar es LIDER)
+    if (dto.rolEnFrente === RolEnFrente.LIDER && this.prisma.frenteTrabajoMiembro?.findFirst) {
+      const liderExistente = await this.prisma.frenteTrabajoMiembro.findFirst({
+        where: { frenteTrabajoId, rolEnFrente: RolEnFrente.LIDER },
+      });
+      if (liderExistente && liderExistente.trabajadorId !== dto.trabajadorId) {
+        throw new ConflictException({
+          error: {
+            code: 'LIDER_YA_EXISTE',
+            message: 'El frente de trabajo ya cuenta con un líder asignado. Solo se permite un líder por frente.',
+          },
+        });
+      }
     }
 
     const estadoContexto = await this.prisma.trabajadorEstadoContexto.findFirst({
