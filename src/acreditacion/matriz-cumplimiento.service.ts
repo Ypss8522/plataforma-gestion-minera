@@ -286,4 +286,57 @@ export class MatrizCumplimientoService {
       documentosFaltantesOEnAlerta: faltantesOEnAlerta,
     };
   }
+
+  /**
+   * SCRUM-15 — Evalúa si un candidato cumple al 100% los requisitos para un cargo en una minera.
+   * Reutiliza la lógica de matriz-cumplimiento.
+   */
+  async evaluarCandidatoCargo(params: {
+    trabajadorId: string;
+    mineraId: string;
+    cargoId: string;
+    actor: JwtPayload;
+    fechaReferencia?: Date;
+  }): Promise<EvaluacionCandidatoResponse> {
+    const matriz = await this.obtenerMatrizCumplimiento(params);
+
+    return {
+      cumple: matriz.es100Porciento,
+      porcentajeAvance: matriz.porcentajeAvance,
+      trabajador: matriz.trabajador,
+      minera: matriz.minera,
+      cargo: matriz.cargo,
+      versionMatriz: matriz.versionMatriz,
+      totalRequisitos: matriz.totalRequisitos,
+      requisitosCumplidos: matriz.cumplidosEnVerde,
+      faltantes: matriz.documentosFaltantesOEnAlerta,
+      requisitos: matriz.requisitos,
+    };
+  }
 }
+
+export interface EvaluacionCandidatoResponse {
+  cumple: boolean;
+  porcentajeAvance: number;
+  trabajador: {
+    id: string;
+    dni: string;
+    nombres: string;
+    apellidos: string;
+    estadoGeneral: string;
+  };
+  minera: {
+    id: string;
+    nombre: string;
+  };
+  cargo: {
+    id: string;
+    nombre: string;
+  };
+  versionMatriz: number;
+  totalRequisitos: number;
+  requisitosCumplidos: number;
+  faltantes: DocumentoAlertaFaltante[];
+  requisitos: DetalleRequisitoCumplimiento[];
+}
+
