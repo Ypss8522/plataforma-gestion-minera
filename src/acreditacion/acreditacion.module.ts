@@ -6,6 +6,7 @@ import { DocumentosLecturaController } from './documentos-lectura.controller';
 import { DocumentosLecturaService } from './documentos-lectura.service';
 import { MatrizCumplimientoController } from './matriz-cumplimiento.controller';
 import { MatrizCumplimientoService } from './matriz-cumplimiento.service';
+import { CandidatoCargoController } from './candidato-cargo.controller';
 import { RecalculoEstadoService } from './services/recalculo-estado.service';
 import { RecalculoEstadoProcessor } from './processors/recalculo-estado.processor';
 import { RecalculoScheduler } from './schedulers/recalculo.scheduler';
@@ -23,6 +24,7 @@ import { TrabajadoresService } from './trabajadores/trabajadores.service';
     AcreditacionController,
     DocumentosLecturaController,
     MatrizCumplimientoController,
+    CandidatoCargoController,
     TrabajadoresController,
   ],
   providers: [
