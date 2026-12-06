@@ -1,3 +1,4 @@
+import { VencimientosProgramacionService } from './vencimientos-programacion.service';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { OperacionesService } from './operaciones.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -54,7 +55,7 @@ describe('OperacionesService - Frentes de Trabajo y Miembros (SCRUM-18)', () => 
       },
     };
 
-    service = new OperacionesService(prismaMock as unknown as PrismaService);
+    service = new OperacionesService(prismaMock as unknown as PrismaService, new VencimientosProgramacionService());
   });
 
   describe('CRUD de Frentes de Trabajo', () => {

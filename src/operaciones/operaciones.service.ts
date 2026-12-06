@@ -22,11 +22,17 @@ import {
   calcularReporteDeficitFrentes,
 } from './utils/deficit-frente.util';
 import { JwtPayload } from '../common/decorators/current-user.decorator';
-import { RolEnFrente } from '@prisma/client';
+import { Prisma, RolEnFrente, RolUsuario } from '@prisma/client';
+import { VencimientosProgramacionService } from './vencimientos-programacion.service';
+
+const ROLES_OVERRIDE: readonly string[] = [RolUsuario.OPERACIONES, RolUsuario.GERENCIA, RolUsuario.SUPER_ADMIN];
 
 @Injectable()
 export class OperacionesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly vencimientos: VencimientosProgramacionService,
+  ) {}
 
   // ----------------------------------------------------
   // FRENTES DE TRABAJO (CRUD)
@@ -612,98 +618,103 @@ export class OperacionesService {
   }
 
   async agregarMiembro(frenteTrabajoId: string, dto: AgregarMiembroDto, actor: JwtPayload) {
-    const frente = await this.prisma.frenteTrabajo.findUnique({ where: { id: frenteTrabajoId } });
-    if (!frente) {
-      throw new NotFoundException({
-        error: { code: 'FRENTE_NO_ENCONTRADO', message: 'El frente de trabajo no existe.' },
+    if (dto.forzarOverride && !ROLES_OVERRIDE.includes(actor.rol)) {
+      throw new ForbiddenException({
+        error: { code: 'OVERRIDE_NO_AUTORIZADO', message: 'Tu rol no puede forzar asignaciones.' },
       });
     }
 
-    // Regla: Un solo líder por frente (verificar si ya existe un líder asignado si el rol a asignar es LIDER)
-    if (dto.rolEnFrente === RolEnFrente.LIDER && this.prisma.frenteTrabajoMiembro?.findFirst) {
-      const liderExistente = await this.prisma.frenteTrabajoMiembro.findFirst({
-        where: { frenteTrabajoId, rolEnFrente: RolEnFrente.LIDER },
-      });
-      if (liderExistente && liderExistente.trabajadorId !== dto.trabajadorId) {
-        throw new ConflictException({
-          error: {
-            code: 'LIDER_YA_EXISTE',
-            message: 'El frente de trabajo ya cuenta con un líder asignado. Solo se permite un líder por frente.',
-          },
+    return this.prisma.withRlsContext(actor, async (tx: Prisma.TransactionClient) => {
+      const frente = await tx.frenteTrabajo.findUnique({ where: { id: frenteTrabajoId } });
+      if (!frente) {
+        throw new NotFoundException({
+          error: { code: 'FRENTE_NO_ENCONTRADO', message: 'El frente de trabajo no existe.' },
         });
       }
-    }
 
-    const estadoContexto = await this.prisma.trabajadorEstadoContexto.findFirst({
-      where: { trabajadorId: dto.trabajadorId, mineraId: frente.mineraId },
-    });
+      if (dto.rolEnFrente === RolEnFrente.LIDER) {
+        const liderExistente = await tx.frenteTrabajoMiembro.findFirst({
+          where: { frenteTrabajoId, rolEnFrente: RolEnFrente.LIDER },
+        });
+        if (liderExistente && liderExistente.trabajadorId !== dto.trabajadorId) {
+          throw new ConflictException({
+            error: {
+              code: 'LIDER_YA_EXISTE',
+              message: 'El frente de trabajo ya cuenta con un líder asignado. Solo se permite un líder por frente.',
+            },
+          });
+        }
+      }
 
-    const estaHabilitado = estadoContexto?.es100Porciento ?? false;
+      const estadoContexto = await tx.trabajadorEstadoContexto.findFirst({
+        where: { trabajadorId: dto.trabajadorId, mineraId: frente.mineraId },
+      });
+      const vencimientos = await this.vencimientos.evaluar(tx, {
+        trabajadorId: dto.trabajadorId, mineraId: frente.mineraId,
+        fechaInicio: frente.fechaInicio, fechaFin: frente.fechaFin,
+      });
+      const requiereOverride = vencimientos.requiereOverride || !estadoContexto?.es100Porciento;
+      const alerta = { ...vencimientos, requiereOverride };
+      const motivo = dto.overrideMotivo?.trim() ?? '';
 
-    if (!estaHabilitado) {
-      if (!dto.forzarOverride) {
-        const documentosBloqueantes = await this.obtenerDocumentosBloqueantes(dto.trabajadorId);
+      if (requiereOverride && !dto.forzarOverride) {
+        if (vencimientos.codigo === 'CARGO_NO_DETERMINADO') {
+          throw new ConflictException({
+            error: {
+              code: vencimientos.codigo,
+              message: 'No se pudo determinar el cargo de acreditación en esta minera. Regulariza el cargo o autoriza la excepción con un motivo.',
+              detalle: alerta,
+            },
+          });
+        }
         throw new ConflictException({
           error: {
             code: 'TRABAJADOR_NO_DISPONIBLE',
-            message: 'El trabajador no está 100% habilitado para esta minera.',
-            detalle: { documentosBloqueantes },
+            message: vencimientos.requiereOverride
+              ? 'El trabajador tiene documentos requeridos con alertas para las fechas del frente.'
+              : 'El trabajador no está 100% habilitado para esta minera.',
+            detalle: alerta,
           },
         });
       }
-
-      if (!['OPERACIONES', 'GERENCIA', 'SUPER_ADMIN'].includes(actor.rol)) {
-        throw new ForbiddenException({
-          error: { code: 'OVERRIDE_NO_AUTORIZADO', message: 'Tu rol no puede forzar asignaciones.' },
+      if (requiereOverride && !motivo) {
+        throw new BadRequestException({
+          error: { code: 'OVERRIDE_MOTIVO_REQUERIDO', message: 'Indica el motivo de la asignación excepcional.' },
         });
       }
-    }
 
-    const miembro = await this.prisma.$transaction(async (tx) => {
-      const creado = await tx.frenteTrabajoMiembro.create({
+      const miembro = await tx.frenteTrabajoMiembro.create({
         data: {
           frenteTrabajoId,
           trabajadorId: dto.trabajadorId,
           rolEnFrente: dto.rolEnFrente,
           tipoAsignacion: dto.tipoAsignacion,
-          fueOverride: !estaHabilitado && !!dto.forzarOverride,
-          overridePor: !estaHabilitado && dto.forzarOverride ? actor.usuarioId : null,
-          overrideMotivo: !estaHabilitado && dto.forzarOverride ? dto.overrideMotivo : null,
+          fueOverride: requiereOverride,
+          overridePor: requiereOverride ? actor.usuarioId : null,
+          overrideMotivo: requiereOverride ? motivo : null,
         },
       });
-
-      if (!estaHabilitado && dto.forzarOverride) {
+      if (requiereOverride) {
         await tx.auditoriaLog.create({
           data: {
             usuarioId: actor.usuarioId,
             accion: 'OVERRIDE_ASIGNACION',
             entidad: 'frente_trabajo_miembro',
-            entidadId: creado.id,
-            detalle: { trabajadorId: dto.trabajadorId, motivo: dto.overrideMotivo },
+            entidadId: miembro.id,
+            detalle: {
+              trabajadorId: dto.trabajadorId,
+              motivo,
+              ...(vencimientos.codigo && { codigoAlerta: vencimientos.codigo }),
+            },
           },
         });
       }
-
-      return creado;
+      return {
+        id: miembro.id,
+        trabajadorId: miembro.trabajadorId,
+        estadoAsignacion: miembro.fueOverride ? 'CONFIRMADA_CON_OVERRIDE' : 'CONFIRMADA',
+        alerta,
+      };
     });
-
-    return {
-      id: miembro.id,
-      trabajadorId: miembro.trabajadorId,
-      estadoAsignacion: miembro.fueOverride ? 'CONFIRMADA_CON_OVERRIDE' : 'CONFIRMADA',
-    };
-  }
-
-  private async obtenerDocumentosBloqueantes(trabajadorId: string) {
-    const documentos = await this.prisma.documento.findMany({
-      where: { trabajadorId, estadoSemaforo: { in: ['AMARILLO', 'ROJO'] } },
-      include: { documentoTipo: true },
-    });
-
-    return documentos.map((d) => ({
-      documentoTipo: d.documentoTipo.nombre,
-      estado: d.estadoSemaforo,
-      fechaVencimiento: d.fechaVencimiento,
-    }));
   }
 }

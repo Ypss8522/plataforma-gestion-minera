@@ -1,3 +1,4 @@
+import { VencimientosProgramacionService } from './vencimientos-programacion.service';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { EstadoFrenteTrabajo, EstadoGeneralTrabajador, RolEnFrente } from '@prisma/client';
 import { OperacionesService } from './operaciones.service';
@@ -33,7 +34,7 @@ describe('OperacionesService - Requerimientos y Reporte de Déficit (SCRUM-20)',
       },
     };
 
-    service = new OperacionesService(prismaMock as unknown as PrismaService);
+    service = new OperacionesService(prismaMock as unknown as PrismaService, new VencimientosProgramacionService());
   });
 
   describe('CRUD de requerimientos por rol/tag', () => {

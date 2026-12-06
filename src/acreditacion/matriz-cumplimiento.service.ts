@@ -7,6 +7,7 @@ import { RolUsuario } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { JwtPayload } from '../common/decorators/current-user.decorator';
 import { PRIORIDAD_EVIDENCIA, PRIORIDAD_EVIDENCIA_MAXIMA } from './utils/evidencia-documental.util';
+import { seleccionarVersionVigente, vigenciaMatrizEn } from './utils/matriz-vigente.util';
 import {
   calcularAvanceContexto,
   recalcularSemaforoDocumento,
@@ -139,22 +140,14 @@ export class MatrizCumplimientoService {
       where: {
         mineraId,
         cargoId,
-        vigenteDesde: { lte: fechaRef },
-        OR: [
-          { vigenteHasta: null },
-          { vigenteHasta: { gte: fechaRef } },
-        ],
+        ...vigenciaMatrizEn(fechaRef),
       },
       include: { documentoTipo: true },
       orderBy: { version: 'desc' },
     });
 
     // Si existen versiones distintas, seleccionar la versión vigente más reciente
-    const versionVigente = requisitosActivos.length > 0
-      ? Math.max(...requisitosActivos.map((r) => r.version))
-      : 1;
-
-    const requisitosMatriz = requisitosActivos.filter((r) => r.version === versionVigente);
+    const { version: versionVigente, requisitos: requisitosMatriz } = seleccionarVersionVigente(requisitosActivos);
 
     // 4. Calcular el avance y estado agregado usando la lógica unificada de RN-01 y RN-02
     const contextoActual = trabajador.estadosContexto[0]
