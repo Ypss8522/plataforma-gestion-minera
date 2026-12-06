@@ -20,6 +20,12 @@ import { CrearFrenteTrabajoDto } from './dto/crear-frente-trabajo.dto';
 import { ActualizarFrenteTrabajoDto } from './dto/actualizar-frente-trabajo.dto';
 import { FiltrarFrentesDto } from './dto/filtrar-frentes.dto';
 import { ActualizarMiembroDto } from './dto/actualizar-miembro.dto';
+import { CrearRequerimientoFrenteDto } from './dto/crear-requerimiento-frente.dto';
+import { ActualizarRequerimientoFrenteDto } from './dto/actualizar-requerimiento-frente.dto';
+import {
+  ReporteDeficitFrentesQueryDto,
+  ReporteDeficitQueryDto,
+} from './dto/reporte-deficit-query.dto';
 import { RolUsuario } from '@prisma/client';
 
 @Controller('api/v1')
@@ -42,6 +48,13 @@ export class OperacionesController {
   @Roles(RolUsuario.OPERACIONES, RolUsuario.RRHH, RolUsuario.GERENCIA, RolUsuario.SUPER_ADMIN)
   async listarFrentesTrabajo(@Query() filtros: FiltrarFrentesDto) {
     return this.operacionesService.listarFrentesTrabajo(filtros);
+  }
+
+  // Ruta estática declarada antes de :id para evitar colisión de enrutamiento
+  @Get('frentes-trabajo/reporte-deficit')
+  @Roles(RolUsuario.OPERACIONES, RolUsuario.RRHH, RolUsuario.GERENCIA, RolUsuario.SUPER_ADMIN)
+  async obtenerReporteDeficitFrentes(@Query() query: ReporteDeficitFrentesQueryDto) {
+    return this.operacionesService.obtenerReporteDeficitFrentes(query);
   }
 
   @Get('frentes-trabajo/:id')
@@ -113,6 +126,58 @@ export class OperacionesController {
   @Roles(RolUsuario.OPERACIONES, RolUsuario.RRHH, RolUsuario.GERENCIA, RolUsuario.SUPER_ADMIN)
   async obtenerHistorialOverrides(@Param('id') frenteTrabajoId: string) {
     return this.operacionesService.obtenerHistorialOverrides(frenteTrabajoId);
+  }
+
+  // ----------------------------------------------------
+  // REQUERIMIENTOS POR ROL/TAG Y REPORTE DE DÉFICIT (SCRUM-20)
+  // ----------------------------------------------------
+
+  @Get('frentes-trabajo/:id/requerimientos')
+  @Roles(RolUsuario.OPERACIONES, RolUsuario.RRHH, RolUsuario.GERENCIA, RolUsuario.SUPER_ADMIN)
+  async listarRequerimientosFrente(@Param('id') frenteTrabajoId: string) {
+    return this.operacionesService.listarRequerimientosFrente(frenteTrabajoId);
+  }
+
+  @Post('frentes-trabajo/:id/requerimientos')
+  @Roles(RolUsuario.OPERACIONES, RolUsuario.SUPER_ADMIN, RolUsuario.GERENCIA)
+  @HttpCode(HttpStatus.CREATED)
+  async crearRequerimientoFrente(
+    @Param('id') frenteTrabajoId: string,
+    @Body() dto: CrearRequerimientoFrenteDto,
+  ) {
+    return this.operacionesService.crearRequerimientoFrente(frenteTrabajoId, dto);
+  }
+
+  @Patch('frentes-trabajo/:id/requerimientos/:requerimientoId')
+  @Roles(RolUsuario.OPERACIONES, RolUsuario.SUPER_ADMIN, RolUsuario.GERENCIA)
+  async actualizarRequerimientoFrente(
+    @Param('id') frenteTrabajoId: string,
+    @Param('requerimientoId') requerimientoId: string,
+    @Body() dto: ActualizarRequerimientoFrenteDto,
+  ) {
+    return this.operacionesService.actualizarRequerimientoFrente(
+      frenteTrabajoId,
+      requerimientoId,
+      dto,
+    );
+  }
+
+  @Delete('frentes-trabajo/:id/requerimientos/:requerimientoId')
+  @Roles(RolUsuario.OPERACIONES, RolUsuario.SUPER_ADMIN, RolUsuario.GERENCIA)
+  async eliminarRequerimientoFrente(
+    @Param('id') frenteTrabajoId: string,
+    @Param('requerimientoId') requerimientoId: string,
+  ) {
+    return this.operacionesService.eliminarRequerimientoFrente(frenteTrabajoId, requerimientoId);
+  }
+
+  @Get('frentes-trabajo/:id/reporte-deficit')
+  @Roles(RolUsuario.OPERACIONES, RolUsuario.RRHH, RolUsuario.GERENCIA, RolUsuario.SUPER_ADMIN)
+  async obtenerReporteDeficitFrente(
+    @Param('id') frenteTrabajoId: string,
+    @Query() query: ReporteDeficitQueryDto,
+  ) {
+    return this.operacionesService.obtenerReporteDeficitFrente(frenteTrabajoId, query);
   }
 
   // ----------------------------------------------------

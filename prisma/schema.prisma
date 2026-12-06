@@ -137,7 +137,8 @@ model Tag {
   nombre    String  @unique
   categoria String?
 
-  trabajadores TrabajadorTag[]
+  trabajadores         TrabajadorTag[]
+  frenteRequerimientos FrenteTrabajoRequerimiento[]
 
   @@map("tag")
 }
@@ -247,10 +248,28 @@ model FrenteTrabajo {
   fechaFin    DateTime?           @map("fecha_fin")
   estado      EstadoFrenteTrabajo @default(PLANIFICADO)
 
-  minera   Minera                 @relation(fields: [mineraId], references: [id])
-  miembros FrenteTrabajoMiembro[]
+  minera         Minera                       @relation(fields: [mineraId], references: [id])
+  miembros       FrenteTrabajoMiembro[]
+  requerimientos FrenteTrabajoRequerimiento[]
 
   @@map("frente_trabajo")
+}
+
+model FrenteTrabajoRequerimiento {
+  id                String       @id @default(uuid())
+  frenteTrabajoId   String       @map("frente_trabajo_id")
+  tagId             String?      @map("tag_id")
+  rolEnFrente       RolEnFrente? @map("rol_en_frente")
+  cantidadRequerida Int          @map("cantidad_requerida")
+  createdAt         DateTime     @default(now()) @map("created_at")
+  updatedAt         DateTime     @updatedAt @map("updated_at")
+
+  frenteTrabajo FrenteTrabajo @relation(fields: [frenteTrabajoId], references: [id], onDelete: Cascade)
+  tag           Tag?          @relation(fields: [tagId], references: [id])
+
+  @@unique([frenteTrabajoId, tagId, rolEnFrente])
+  @@index([frenteTrabajoId])
+  @@map("frente_trabajo_requerimiento")
 }
 
 model FrenteTrabajoMiembro {
