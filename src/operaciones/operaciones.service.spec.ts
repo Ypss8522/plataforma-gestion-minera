@@ -1,4 +1,5 @@
-import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { VencimientosProgramacionService } from './vencimientos-programacion.service';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { OperacionesService } from './operaciones.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RolEnFrente, TipoAsignacion } from '@prisma/client';
@@ -9,6 +10,8 @@ describe('OperacionesService.agregarMiembro (RN-04 — Programación restrictiva
   let service: OperacionesService;
   let prismaMock: any;
   let txMock: any;
+  let evaluar: jest.SpyInstance;
+  const sinAlertas = { requiereOverride: false, documentosBloqueantes: [], documentosFaltantes: [] };
 
   const frenteId = '11111111-1111-4111-8111-111111111111';
   const mineraId = '22222222-2222-4222-8222-222222222222';
@@ -35,11 +38,16 @@ describe('OperacionesService.agregarMiembro (RN-04 — Programación restrictiva
     id: frenteId,
     mineraId,
     nombre: 'Frente Norte - Tajo Abierto',
+    fechaInicio: new Date('2026-11-01'),
+    fechaFin: new Date('2026-11-10'),
   };
 
   beforeEach(() => {
     txMock = {
+      frenteTrabajo: { findUnique: jest.fn().mockResolvedValue(frenteMock) },
+      trabajadorEstadoContexto: { findFirst: jest.fn() },
       frenteTrabajoMiembro: {
+        findFirst: jest.fn().mockResolvedValue(null),
         create: jest.fn().mockResolvedValue({
           id: miembroCreadoId,
           frenteTrabajoId: frenteId,
@@ -58,25 +66,15 @@ describe('OperacionesService.agregarMiembro (RN-04 — Programación restrictiva
       },
     };
 
-    prismaMock = {
-      frenteTrabajo: {
-        findUnique: jest.fn().mockResolvedValue(frenteMock),
-      },
-      trabajadorEstadoContexto: {
-        findFirst: jest.fn(),
-      },
-      documento: {
-        findMany: jest.fn(),
-      },
-      $transaction: jest.fn(async (callback: (tx: any) => Promise<any>) => callback(txMock)),
-    };
-
-    service = new OperacionesService(prismaMock as unknown as PrismaService);
+    prismaMock = { withRlsContext: jest.fn(async (_actor, callback) => callback(txMock)) };
+    const vencimientos = new VencimientosProgramacionService();
+    evaluar = jest.spyOn(vencimientos, 'evaluar').mockResolvedValue(sinAlertas);
+    service = new OperacionesService(prismaMock as unknown as PrismaService, vencimientos);
   });
 
   describe('S1 — Validación de existencia del frente de trabajo', () => {
     it('lanza NotFoundException con FRENTE_NO_ENCONTRADO si el frente no existe', async () => {
-      prismaMock.frenteTrabajo.findUnique.mockResolvedValue(null);
+      txMock.frenteTrabajo.findUnique.mockResolvedValue(null);
 
       await expect(service.agregarMiembro(frenteId, dtoBase, actorOperaciones)).rejects.toThrow(
         NotFoundException,
@@ -94,17 +92,17 @@ describe('OperacionesService.agregarMiembro (RN-04 — Programación restrictiva
         });
       }
 
-      expect(prismaMock.frenteTrabajo.findUnique).toHaveBeenCalledWith({
+      expect(txMock.frenteTrabajo.findUnique).toHaveBeenCalledWith({
         where: { id: frenteId },
       });
-      expect(prismaMock.trabajadorEstadoContexto.findFirst).not.toHaveBeenCalled();
-      expect(prismaMock.$transaction).not.toHaveBeenCalled();
+      expect(txMock.trabajadorEstadoContexto.findFirst).not.toHaveBeenCalled();
+      expect(txMock.frenteTrabajoMiembro.create).not.toHaveBeenCalled();
     });
   });
 
   describe('S2 — Consulta de habilitación contextualizada', () => {
     it('consulta trabajadorEstadoContexto con el trabajadorId y la mineraId del frente', async () => {
-      prismaMock.trabajadorEstadoContexto.findFirst.mockResolvedValue({
+      txMock.trabajadorEstadoContexto.findFirst.mockResolvedValue({
         id: 'ctx-1',
         trabajadorId,
         mineraId,
@@ -113,74 +111,56 @@ describe('OperacionesService.agregarMiembro (RN-04 — Programación restrictiva
 
       await service.agregarMiembro(frenteId, dtoBase, actorOperaciones);
 
-      expect(prismaMock.trabajadorEstadoContexto.findFirst).toHaveBeenCalledWith({
+      expect(txMock.trabajadorEstadoContexto.findFirst).toHaveBeenCalledWith({
         where: { trabajadorId, mineraId },
       });
     });
   });
 
-  describe('S3 — Bloqueo de trabajador no habilitado sin override', () => {
-    const docsBloqueantesMock = [
-      {
-        id: 'doc-1',
-        trabajadorId,
-        documentoTipoId: 'tipo-1',
-        estadoSemaforo: 'ROJO',
-        fechaVencimiento: new Date('2026-01-01'),
-        documentoTipo: { nombre: 'Examen Médico Ocupacional' },
-      },
-      {
-        id: 'doc-2',
-        trabajadorId,
-        documentoTipoId: 'tipo-2',
-        estadoSemaforo: 'AMARILLO',
-        fechaVencimiento: new Date('2026-11-05'),
-        documentoTipo: { nombre: 'Manejo Defensivo en Mina' },
-      },
-    ];
+  describe('Bloqueo por habilitación o vencimientos', () => {
+    const documento = {
+      documentoTipoId: 'licencia', documentoTipo: 'Licencia', estado: 'AMARILLO',
+      fechaVencimiento: new Date('2026-11-05'), diasDiferencia: 4,
+    };
 
-    it.each([
-      ['con registro pero es100Porciento = false', { es100Porciento: false }],
-      ['sin registro de estado (null)', null],
-    ])('bloquea con ConflictException y lista documentos bloqueantes (%s)', async (_, estado) => {
-      prismaMock.trabajadorEstadoContexto.findFirst.mockResolvedValue(estado);
-      prismaMock.documento.findMany.mockResolvedValue(docsBloqueantesMock);
-
-      try {
-        await service.agregarMiembro(frenteId, dtoBase, actorOperaciones);
-        fail('Se esperaba ConflictException');
-      } catch (error) {
-        expect(error).toBeInstanceOf(ConflictException);
-        const resp = (error as ConflictException).getResponse() as any;
-        expect(resp.error.code).toBe('TRABAJADOR_NO_DISPONIBLE');
-        expect(resp.error.message).toBe('El trabajador no está 100% habilitado para esta minera.');
-        expect(resp.error.detalle.documentosBloqueantes).toEqual([
-          {
-            documentoTipo: 'Examen Médico Ocupacional',
-            estado: 'ROJO',
-            fechaVencimiento: new Date('2026-01-01'),
-          },
-          {
-            documentoTipo: 'Manejo Defensivo en Mina',
-            estado: 'AMARILLO',
-            fechaVencimiento: new Date('2026-11-05'),
-          },
-        ]);
-      }
-
-      expect(prismaMock.documento.findMany).toHaveBeenCalledWith({
-        where: { trabajadorId, estadoSemaforo: { in: ['AMARILLO', 'ROJO'] } },
-        include: { documentoTipo: true },
+    it.each([{ es100Porciento: false }, null])('conserva el bloqueo de RN-04 con contexto %p', async estado => {
+      txMock.trabajadorEstadoContexto.findFirst.mockResolvedValue(estado);
+      await expect(service.agregarMiembro(frenteId, dtoBase, actorOperaciones)).rejects.toMatchObject({
+        response: { error: { code: 'TRABAJADOR_NO_DISPONIBLE', detalle: { ...sinAlertas, requiereOverride: true } } },
       });
-      expect(prismaMock.$transaction).not.toHaveBeenCalled();
       expect(txMock.frenteTrabajoMiembro.create).not.toHaveBeenCalled();
       expect(txMock.auditoriaLog.create).not.toHaveBeenCalled();
+    });
+
+    it('bloquea por fechas incluso si el contexto guardado indica 100 %', async () => {
+      txMock.trabajadorEstadoContexto.findFirst.mockResolvedValue({ es100Porciento: true });
+      evaluar.mockResolvedValue({ ...sinAlertas, requiereOverride: true, documentosBloqueantes: [documento] });
+      await expect(service.agregarMiembro(frenteId, dtoBase, actorOperaciones)).rejects.toMatchObject({
+        response: { error: { code: 'TRABAJADOR_NO_DISPONIBLE', detalle: { requiereOverride: true, documentosBloqueantes: [documento] } } },
+      });
+      expect(prismaMock.withRlsContext).toHaveBeenCalledWith(actorOperaciones, expect.any(Function));
+      expect(evaluar).toHaveBeenCalledWith(txMock, { trabajadorId, mineraId, fechaInicio: frenteMock.fechaInicio, fechaFin: frenteMock.fechaFin });
+      expect(txMock.frenteTrabajoMiembro.create).not.toHaveBeenCalled();
+    });
+
+    it('exige motivo y audita el override causado por una alerta aunque el trabajador figure habilitado', async () => {
+      txMock.trabajadorEstadoContexto.findFirst.mockResolvedValue({ es100Porciento: true });
+      evaluar.mockResolvedValue({ ...sinAlertas, requiereOverride: true, documentosBloqueantes: [documento] });
+      await expect(service.agregarMiembro(frenteId, { ...dtoBase, forzarOverride: true, overrideMotivo: '  ' }, actorOperaciones))
+        .rejects.toThrow(BadRequestException);
+      expect(txMock.frenteTrabajoMiembro.create).not.toHaveBeenCalled();
+      txMock.frenteTrabajoMiembro.create.mockResolvedValue({ id: miembroCreadoId, trabajadorId, fueOverride: true });
+      await expect(service.agregarMiembro(frenteId, { ...dtoBase, forzarOverride: true, overrideMotivo: ' Cobertura excepcional ' }, actorOperaciones))
+        .resolves.toMatchObject({ estadoAsignacion: 'CONFIRMADA_CON_OVERRIDE', alerta: { requiereOverride: true, documentosBloqueantes: [documento] } });
+      expect(txMock.auditoriaLog.create).toHaveBeenCalledWith({ data: expect.objectContaining({
+        entidadId: miembroCreadoId, accion: 'OVERRIDE_ASIGNACION', detalle: { trabajadorId, motivo: 'Cobertura excepcional' },
+      }) });
     });
   });
 
   describe('S4 — Asignación exitosa de trabajador habilitado (sin override)', () => {
     it('crea el miembro con estado CONFIRMADA y sin datos de override ni auditoría', async () => {
-      prismaMock.trabajadorEstadoContexto.findFirst.mockResolvedValue({
+      txMock.trabajadorEstadoContexto.findFirst.mockResolvedValue({
         id: 'ctx-1',
         trabajadorId,
         mineraId,
@@ -193,6 +173,7 @@ describe('OperacionesService.agregarMiembro (RN-04 — Programación restrictiva
         id: miembroCreadoId,
         trabajadorId,
         estadoAsignacion: 'CONFIRMADA',
+        alerta: sinAlertas,
       });
 
       expect(txMock.frenteTrabajoMiembro.create).toHaveBeenCalledWith({
@@ -210,7 +191,7 @@ describe('OperacionesService.agregarMiembro (RN-04 — Programación restrictiva
     });
 
     it('no marca fueOverride ni audita si el trabajador ya está habilitado aunque forzarOverride sea true', async () => {
-      prismaMock.trabajadorEstadoContexto.findFirst.mockResolvedValue({
+      txMock.trabajadorEstadoContexto.findFirst.mockResolvedValue({
         id: 'ctx-1',
         trabajadorId,
         mineraId,
@@ -249,7 +230,7 @@ describe('OperacionesService.agregarMiembro (RN-04 — Programación restrictiva
       ['GERENCIA', 'GERENCIA'],
       ['SUPER_ADMIN', 'SUPER_ADMIN'],
     ])('permite override y audita cuando el actor tiene rol %s', async (_, rol) => {
-      prismaMock.trabajadorEstadoContexto.findFirst.mockResolvedValue({
+      txMock.trabajadorEstadoContexto.findFirst.mockResolvedValue({
         id: 'ctx-1',
         trabajadorId,
         mineraId,
@@ -270,9 +251,10 @@ describe('OperacionesService.agregarMiembro (RN-04 — Programación restrictiva
         id: miembroCreadoId,
         trabajadorId,
         estadoAsignacion: 'CONFIRMADA_CON_OVERRIDE',
+        alerta: { ...sinAlertas, requiereOverride: true },
       });
 
-      expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
+      expect(prismaMock.withRlsContext).toHaveBeenCalledWith(actor, expect.any(Function));
 
       expect(txMock.frenteTrabajoMiembro.create).toHaveBeenCalledWith({
         data: {
@@ -305,7 +287,7 @@ describe('OperacionesService.agregarMiembro (RN-04 — Programación restrictiva
       ['TRABAJADOR'],
       ['ANALISTA_SEGURIDAD'],
     ])('rechaza con ForbiddenException OVERRIDE_NO_AUTORIZADO si el rol no autorizado es %s', async (rol) => {
-      prismaMock.trabajadorEstadoContexto.findFirst.mockResolvedValue({
+      txMock.trabajadorEstadoContexto.findFirst.mockResolvedValue({
         id: 'ctx-1',
         trabajadorId,
         mineraId,
@@ -323,7 +305,7 @@ describe('OperacionesService.agregarMiembro (RN-04 — Programación restrictiva
         }),
       );
 
-      expect(prismaMock.$transaction).not.toHaveBeenCalled();
+      expect(prismaMock.withRlsContext).not.toHaveBeenCalled();
       expect(txMock.frenteTrabajoMiembro.create).not.toHaveBeenCalled();
       expect(txMock.auditoriaLog.create).not.toHaveBeenCalled();
     });
@@ -337,7 +319,7 @@ describe('OperacionesService.agregarMiembro (RN-04 — Programación restrictiva
     };
 
     it('propaga el error y aborta si la inserción en auditoriaLog falla', async () => {
-      prismaMock.trabajadorEstadoContexto.findFirst.mockResolvedValue({
+      txMock.trabajadorEstadoContexto.findFirst.mockResolvedValue({
         id: 'ctx-1',
         trabajadorId,
         mineraId,
@@ -362,7 +344,7 @@ describe('OperacionesService.agregarMiembro (RN-04 — Programación restrictiva
     });
 
     it('no intenta auditar si la creación del miembro en frenteTrabajoMiembro falla', async () => {
-      prismaMock.trabajadorEstadoContexto.findFirst.mockResolvedValue({
+      txMock.trabajadorEstadoContexto.findFirst.mockResolvedValue({
         id: 'ctx-1',
         trabajadorId,
         mineraId,
