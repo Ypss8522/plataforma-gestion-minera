@@ -658,6 +658,15 @@ export class OperacionesService {
       const motivo = dto.overrideMotivo?.trim() ?? '';
 
       if (requiereOverride && !dto.forzarOverride) {
+        if (vencimientos.codigo === 'CARGO_NO_DETERMINADO') {
+          throw new ConflictException({
+            error: {
+              code: vencimientos.codigo,
+              message: 'No se pudo determinar el cargo de acreditación en esta minera. Regulariza el cargo o autoriza la excepción con un motivo.',
+              detalle: alerta,
+            },
+          });
+        }
         throw new ConflictException({
           error: {
             code: 'TRABAJADOR_NO_DISPONIBLE',
@@ -692,7 +701,11 @@ export class OperacionesService {
             accion: 'OVERRIDE_ASIGNACION',
             entidad: 'frente_trabajo_miembro',
             entidadId: miembro.id,
-            detalle: { trabajadorId: dto.trabajadorId, motivo },
+            detalle: {
+              trabajadorId: dto.trabajadorId,
+              motivo,
+              ...(vencimientos.codigo && { codigoAlerta: vencimientos.codigo }),
+            },
           },
         });
       }

@@ -49,8 +49,15 @@ export class VencimientosProgramacionService {
         if (tags.has(cargo.nombre.trim().toLowerCase())) cargosIds.add(cargo.id);
       }
     }
+
+    const documentosBloqueantes: AlertaVencimiento[] = [];
+    const documentosFaltantes: TipoRequerido[] = [];
+    if (cargosIds.size === 0) {
+      return { codigo: 'CARGO_NO_DETERMINADO' as const, requiereOverride: true, documentosBloqueantes, documentosFaltantes };
+    }
+
     const requisitos = await tx.matrizRequisito.findMany({
-      where: { mineraId, ...vigenciaMatrizEn(fechaInicio), ...(cargosIds.size && { cargoId: { in: [...cargosIds] } }) },
+      where: { mineraId, ...vigenciaMatrizEn(fechaInicio), cargoId: { in: [...cargosIds] } },
       select: {
         cargoId: true, version: true, obligatorio: true, documentoTipoId: true,
         documentoTipo: { select: { nombre: true, requiereVencimiento: true } },
@@ -66,8 +73,6 @@ export class VencimientosProgramacionService {
     const tipos = new Map([...requisitosPorCargo.values()].flatMap(grupo => seleccionarVersionVigente(grupo).requisitos
       .filter(requisito => requisito.obligatorio).map(requisito => [requisito.documentoTipoId, requisito.documentoTipo] as const)));
 
-    const documentosBloqueantes: AlertaVencimiento[] = [];
-    const documentosFaltantes: TipoRequerido[] = [];
     if (tipos.size === 0) return { requiereOverride: false, documentosBloqueantes, documentosFaltantes };
     const documentos = await tx.documento.findMany({
       where: { trabajadorId, documentoTipoId: { in: [...tipos.keys()] } },

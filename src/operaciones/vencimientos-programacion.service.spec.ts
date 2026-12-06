@@ -90,6 +90,24 @@ it('usa la versión activa más alta por cargo y conserva solo tipos obligatorio
   } }));
 });
 
+it.each([
+  { caso: 'sin tags', tags: [] },
+  { caso: 'con un tag que no corresponde a un cargo', tags: [{ tag: { nombre: 'Tag sin cargo' } }] },
+])(
+  'exige override sin consultar matrices ni documentos $caso',
+  async ({ tags }) => {
+    const { evaluar, tx } = preparar();
+    tx.trabajador.findUnique.mockResolvedValue({ tags, estadosContexto: [] });
+    tx.cargo.findMany.mockResolvedValue([{ id: 'conductor', nombre: 'Conductor' }]);
+
+    await expect(evaluar()).resolves.toEqual({
+      codigo: 'CARGO_NO_DETERMINADO', requiereOverride: true, documentosBloqueantes: [], documentosFaltantes: [],
+    });
+    expect(tx.matrizRequisito.findMany).not.toHaveBeenCalled();
+    expect(tx.documento.findMany).not.toHaveBeenCalled();
+  },
+);
+
 it('permite documentos sin caducidad y no consulta documentos si no hay requisitos', async () => {
   await expect(preparar([documento(null)], [{ ...licencia, documentoTipo: { ...licencia.documentoTipo, requiereVencimiento: false } }]).evaluar())
     .resolves.toMatchObject({ requiereOverride: false });
