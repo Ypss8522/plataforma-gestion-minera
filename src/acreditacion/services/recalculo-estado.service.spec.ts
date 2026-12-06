@@ -24,6 +24,7 @@ describe('RecalculoEstadoService', () => {
         findMany: jest.fn(),
       },
       trabajadorEstadoContexto: {
+        findMany: jest.fn(),
         upsert: jest.fn(),
       },
     };
@@ -182,6 +183,29 @@ describe('RecalculoEstadoService', () => {
       expect(res.totalTrabajadores).toBe(2);
       expect(res.contextosCalculados).toBe(2);
       expect(service.recalcularTrabajador).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('recalcularPorMatriz', () => {
+    it('deduplica trabajadores con contexto previo o activos en la minera y los recalcula', async () => {
+      prisma.trabajadorEstadoContexto.findMany.mockResolvedValue([
+        { trabajadorId: 'trab-1' },
+        { trabajadorId: 'trab-2' },
+      ]);
+      prisma.trabajador.findMany.mockResolvedValue([
+        { id: 'trab-2' },
+        { id: 'trab-3' },
+      ]);
+
+      jest.spyOn(service, 'recalcularTrabajador').mockResolvedValue({
+        trabajadorId: 'trab-1',
+        contextos: [],
+      });
+
+      const res = await service.recalcularPorMatriz('min-1', 'cargo-1');
+
+      expect(res.trabajadoresRecalculados).toBe(3);
+      expect(service.recalcularTrabajador).toHaveBeenCalledTimes(3);
     });
   });
 });

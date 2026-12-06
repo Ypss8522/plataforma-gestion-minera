@@ -13,6 +13,8 @@ import { RecalculoScheduler } from './schedulers/recalculo.scheduler';
 import { QUEUE_RECALCULO_ESTADO } from './constants/recalculo.constants';
 import { TrabajadoresController } from './trabajadores/trabajadores.controller';
 import { TrabajadoresService } from './trabajadores/trabajadores.service';
+import { MatrizConfigController } from './matriz-config/matriz-config.controller';
+import { MatrizConfigService } from './matriz-config/matriz-config.service';
 
 @Module({
   imports: [
@@ -26,6 +28,7 @@ import { TrabajadoresService } from './trabajadores/trabajadores.service';
     MatrizCumplimientoController,
     CandidatoCargoController,
     TrabajadoresController,
+    MatrizConfigController,
   ],
   providers: [
     AcreditacionService,
@@ -35,6 +38,7 @@ import { TrabajadoresService } from './trabajadores/trabajadores.service';
     RecalculoEstadoProcessor,
     RecalculoScheduler,
     TrabajadoresService,
+    MatrizConfigService,
   ],
   exports: [
     AcreditacionService,
@@ -42,6 +46,7 @@ import { TrabajadoresService } from './trabajadores/trabajadores.service';
     MatrizCumplimientoService,
     RecalculoEstadoService,
     RecalculoScheduler,
+    MatrizConfigService,
   ],
 })
 export class AcreditacionModule {}

@@ -100,12 +100,26 @@ export class RecalculoEstadoService {
 
     const resultadosContextos = [];
 
-    // 2. Para cada contexto, obtener matriz y calcular avance
+    // 2. Para cada contexto, obtener matriz vigente (última versión activa) y calcular avance
     for (const { mineraId, cargoId } of contextosMap.values()) {
-      const requisitos = await this.prisma.matrizRequisito.findMany({
-        where: { mineraId, cargoId },
+      const requisitosActivos = await this.prisma.matrizRequisito.findMany({
+        where: {
+          mineraId,
+          cargoId,
+          vigenteDesde: { lte: fechaReferencia },
+          OR: [
+            { vigenteHasta: null },
+            { vigenteHasta: { gte: fechaReferencia } },
+          ],
+        },
         include: { documentoTipo: true },
+        orderBy: { version: 'desc' },
       });
+
+      const versionVigente = requisitosActivos.length > 0
+        ? Math.max(...requisitosActivos.map((r) => r.version ?? 1))
+        : 1;
+      const requisitos = requisitosActivos.filter((r) => (r.version ?? 1) === versionVigente);
 
       const rawContexto = trabajador.estadosContexto.find(
         (c) => c.mineraId === mineraId && c.cargoId === cargoId,
@@ -203,5 +217,54 @@ export class RecalculoEstadoService {
       fechaEjecucion: fechaReferencia,
       duracionMs,
     };
+  }
+
+  /**
+   * Recalcula los estados de los trabajadores afectados por un cambio en la matriz de (mineraId, cargoId).
+   */
+  async recalcularPorMatriz(
+    mineraId: string,
+    cargoId: string,
+    fechaReferencia: Date = new Date(),
+  ): Promise<{ trabajadoresRecalculados: number }> {
+    const [contextosExistentes, trabajadoresEnMinera] = await Promise.all([
+      this.prisma.trabajadorEstadoContexto?.findMany
+        ? this.prisma.trabajadorEstadoContexto.findMany({
+            where: { mineraId, cargoId },
+            select: { trabajadorId: true },
+          })
+        : Promise.resolve([]),
+      this.prisma.trabajador?.findMany
+        ? this.prisma.trabajador.findMany({
+            where: {
+              estadoGeneral: 'ACTIVO',
+              empresa: { mineras: { some: { mineraId, activo: true } } },
+            },
+            select: { id: true },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const ids = new Set<string>();
+    for (const c of contextosExistentes ?? []) {
+      ids.add(c.trabajadorId);
+    }
+    for (const t of trabajadoresEnMinera ?? []) {
+      ids.add(t.id);
+    }
+
+    let trabajadoresRecalculados = 0;
+    for (const trabajadorId of ids) {
+      const res = await this.recalcularTrabajador(trabajadorId, fechaReferencia);
+      if (res) {
+        trabajadoresRecalculados += 1;
+      }
+    }
+
+    this.logger.log(
+      `Recálculo por cambio de matriz (${mineraId}/${cargoId}): ${trabajadoresRecalculados} trabajadores recalculados.`,
+    );
+
+    return { trabajadoresRecalculados };
   }
 }
