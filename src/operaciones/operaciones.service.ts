@@ -1,10 +1,26 @@
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AgregarMiembroDto } from './dto/agregar-miembro.dto';
 import { CrearFrenteTrabajoDto } from './dto/crear-frente-trabajo.dto';
 import { ActualizarFrenteTrabajoDto } from './dto/actualizar-frente-trabajo.dto';
 import { FiltrarFrentesDto } from './dto/filtrar-frentes.dto';
 import { ActualizarMiembroDto } from './dto/actualizar-miembro.dto';
+import { CrearRequerimientoFrenteDto } from './dto/crear-requerimiento-frente.dto';
+import { ActualizarRequerimientoFrenteDto } from './dto/actualizar-requerimiento-frente.dto';
+import {
+  ReporteDeficitFrentesQueryDto,
+  ReporteDeficitQueryDto,
+} from './dto/reporte-deficit-query.dto';
+import {
+  calcularReporteDeficitFrente,
+  calcularReporteDeficitFrentes,
+} from './utils/deficit-frente.util';
 import { JwtPayload } from '../common/decorators/current-user.decorator';
 import { RolEnFrente } from '@prisma/client';
 
@@ -84,6 +100,12 @@ export class OperacionesService {
       where: { id },
       include: {
         minera: { select: { id: true, nombre: true } },
+        requerimientos: {
+          include: {
+            tag: { select: { id: true, nombre: true, categoria: true } },
+          },
+          orderBy: { createdAt: 'asc' },
+        },
         miembros: {
           include: {
             trabajador: {
@@ -306,6 +328,246 @@ export class OperacionesService {
         overridePor: m.overridePor,
         overrideMotivo: m.overrideMotivo,
       })),
+    };
+  }
+
+  // ----------------------------------------------------
+  // REQUERIMIENTOS POR ROL/TAG Y REPORTE DE DÉFICIT (SCRUM-20)
+  // ----------------------------------------------------
+
+  async listarRequerimientosFrente(frenteTrabajoId: string) {
+    await this.asegurarFrenteExiste(frenteTrabajoId);
+
+    return this.prisma.frenteTrabajoRequerimiento.findMany({
+      where: { frenteTrabajoId },
+      include: {
+        tag: { select: { id: true, nombre: true, categoria: true } },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  async crearRequerimientoFrente(frenteTrabajoId: string, dto: CrearRequerimientoFrenteDto) {
+    const tagId = dto.tagId ?? null;
+    const rolEnFrente = dto.rolEnFrente ?? null;
+
+    if (!tagId && !rolEnFrente) {
+      throw new BadRequestException({
+        error: {
+          code: 'REQUERIMIENTO_SIN_CRITERIO',
+          message: 'Debe especificar al menos un tagId o un rolEnFrente para definir el requerimiento.',
+        },
+      });
+    }
+
+    await this.asegurarFrenteExiste(frenteTrabajoId);
+
+    if (tagId) {
+      await this.asegurarTagExiste(tagId);
+    }
+
+    await this.asegurarRequerimientoNoDuplicado(frenteTrabajoId, tagId, rolEnFrente);
+
+    return this.prisma.frenteTrabajoRequerimiento.create({
+      data: {
+        frenteTrabajoId,
+        tagId,
+        rolEnFrente,
+        cantidadRequerida: dto.cantidadRequerida,
+      },
+      include: {
+        tag: { select: { id: true, nombre: true, categoria: true } },
+      },
+    });
+  }
+
+  async actualizarRequerimientoFrente(
+    frenteTrabajoId: string,
+    requerimientoId: string,
+    dto: ActualizarRequerimientoFrenteDto,
+  ) {
+    const existente = await this.prisma.frenteTrabajoRequerimiento.findFirst({
+      where: { id: requerimientoId, frenteTrabajoId },
+    });
+
+    if (!existente) {
+      throw new NotFoundException({
+        error: {
+          code: 'REQUERIMIENTO_NO_ENCONTRADO',
+          message: 'El requerimiento no existe en este frente de trabajo.',
+        },
+      });
+    }
+
+    const nuevoTagId = dto.tagId !== undefined ? dto.tagId : existente.tagId;
+    const nuevoRol = dto.rolEnFrente !== undefined ? dto.rolEnFrente : existente.rolEnFrente;
+
+    if (!nuevoTagId && !nuevoRol) {
+      throw new BadRequestException({
+        error: {
+          code: 'REQUERIMIENTO_SIN_CRITERIO',
+          message: 'El requerimiento debe conservar al menos un tagId o un rolEnFrente.',
+        },
+      });
+    }
+
+    if (dto.tagId) {
+      await this.asegurarTagExiste(dto.tagId);
+    }
+
+    if (nuevoTagId !== existente.tagId || nuevoRol !== existente.rolEnFrente) {
+      await this.asegurarRequerimientoNoDuplicado(
+        frenteTrabajoId,
+        nuevoTagId,
+        nuevoRol,
+        requerimientoId,
+      );
+    }
+
+    return this.prisma.frenteTrabajoRequerimiento.update({
+      where: { id: requerimientoId },
+      data: {
+        ...(dto.tagId !== undefined && { tagId: dto.tagId }),
+        ...(dto.rolEnFrente !== undefined && { rolEnFrente: dto.rolEnFrente }),
+        ...(dto.cantidadRequerida !== undefined && { cantidadRequerida: dto.cantidadRequerida }),
+      },
+      include: {
+        tag: { select: { id: true, nombre: true, categoria: true } },
+      },
+    });
+  }
+
+  async eliminarRequerimientoFrente(frenteTrabajoId: string, requerimientoId: string) {
+    const existente = await this.prisma.frenteTrabajoRequerimiento.findFirst({
+      where: { id: requerimientoId, frenteTrabajoId },
+    });
+
+    if (!existente) {
+      throw new NotFoundException({
+        error: {
+          code: 'REQUERIMIENTO_NO_ENCONTRADO',
+          message: 'El requerimiento no existe en este frente de trabajo.',
+        },
+      });
+    }
+
+    await this.prisma.frenteTrabajoRequerimiento.delete({ where: { id: requerimientoId } });
+    return { success: true, message: 'Requerimiento eliminado correctamente del frente de trabajo.' };
+  }
+
+  async obtenerReporteDeficitFrente(frenteTrabajoId: string, query?: ReporteDeficitQueryDto) {
+    const frente = await this.prisma.frenteTrabajo.findUnique({
+      where: { id: frenteTrabajoId },
+      include: this.includeFrenteParaDeficit(),
+    });
+
+    if (!frente) {
+      throw new NotFoundException({
+        error: { code: 'FRENTE_NO_ENCONTRADO', message: 'El frente de trabajo no existe.' },
+      });
+    }
+
+    return calcularReporteDeficitFrente(frente, query?.soloAl100 ?? true);
+  }
+
+  async obtenerReporteDeficitFrentes(filtros?: ReporteDeficitFrentesQueryDto) {
+    const where: Record<string, unknown> = {};
+    if (filtros?.mineraId) {
+      where.mineraId = filtros.mineraId;
+    }
+    if (filtros?.estado) {
+      where.estado = filtros.estado;
+    }
+
+    const frentes = await this.prisma.frenteTrabajo.findMany({
+      where,
+      orderBy: { fechaInicio: 'desc' },
+      include: this.includeFrenteParaDeficit(),
+    });
+
+    return calcularReporteDeficitFrentes(frentes, {
+      mineraId: filtros?.mineraId,
+      estado: filtros?.estado,
+      soloAl100: filtros?.soloAl100 ?? true,
+    });
+  }
+
+  private async asegurarFrenteExiste(frenteTrabajoId: string) {
+    const frente = await this.prisma.frenteTrabajo.findUnique({ where: { id: frenteTrabajoId } });
+    if (!frente) {
+      throw new NotFoundException({
+        error: { code: 'FRENTE_NO_ENCONTRADO', message: 'El frente de trabajo no existe.' },
+      });
+    }
+    return frente;
+  }
+
+  private async asegurarTagExiste(tagId: string) {
+    const tag = await this.prisma.tag.findUnique({ where: { id: tagId } });
+    if (!tag) {
+      throw new NotFoundException({
+        error: { code: 'TAG_NO_ENCONTRADO', message: 'El tag especificado no existe.' },
+      });
+    }
+    return tag;
+  }
+
+  private async asegurarRequerimientoNoDuplicado(
+    frenteTrabajoId: string,
+    tagId: string | null,
+    rolEnFrente: RolEnFrente | null,
+    excluirId?: string,
+  ) {
+    const duplicado = await this.prisma.frenteTrabajoRequerimiento.findFirst({
+      where: {
+        frenteTrabajoId,
+        tagId,
+        rolEnFrente,
+        ...(excluirId ? { id: { not: excluirId } } : {}),
+      },
+    });
+
+    if (duplicado) {
+      throw new ConflictException({
+        error: {
+          code: 'REQUERIMIENTO_DUPLICADO',
+          message: 'Ya existe un requerimiento con esa combinación de tag y rol en el frente de trabajo.',
+        },
+      });
+    }
+  }
+
+  private includeFrenteParaDeficit() {
+    return {
+      minera: { select: { id: true, nombre: true } },
+      requerimientos: {
+        include: {
+          tag: { select: { id: true, nombre: true, categoria: true } },
+        },
+        orderBy: { createdAt: 'asc' as const },
+      },
+      miembros: {
+        include: {
+          trabajador: {
+            select: {
+              id: true,
+              estadoGeneral: true,
+              tags: {
+                include: {
+                  tag: { select: { id: true, nombre: true, categoria: true } },
+                },
+              },
+              estadosContexto: {
+                select: {
+                  mineraId: true,
+                  es100Porciento: true,
+                  cargo: { select: { nombre: true } },
+                },
+              },
+            },
+          },
+        },
+      },
     };
   }
 
