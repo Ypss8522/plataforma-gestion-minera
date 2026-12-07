@@ -1,4 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { AvisosVencimientoService } from '../../notificaciones/avisos-vencimiento.service';
+import { CONTEXTO_NOTIFICACIONES } from '../../notificaciones/notificaciones.config';
 import { PrismaService } from '../../prisma/prisma.service';
 import { calcularAvanceContexto, recalcularSemaforoDocumento } from '../utils/recalculo.util';
 
@@ -6,27 +9,33 @@ import { calcularAvanceContexto, recalcularSemaforoDocumento } from '../utils/re
 export class RecalculoEstadoService {
   private readonly logger = new Logger(RecalculoEstadoService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly avisos: AvisosVencimientoService,
+  ) {}
 
   /**
    * Recalcula el estado semáforo de todos los documentos en la base de datos (RN-01).
    * Si el estado cambia (por ejemplo de VERDE a AMARILLO o de AMARILLO a ROJO), lo actualiza en Postgres.
    */
   async recalcularSemaforosDocumentos(fechaReferencia: Date = new Date()): Promise<number> {
-    const documentos = await this.prisma.documento.findMany({
-      include: { documentoTipo: true },
-    });
+    const documentos = await this.prisma.withRlsContext(CONTEXTO_NOTIFICACIONES, (tx: Prisma.TransactionClient) =>
+      tx.documento.findMany({ include: { documentoTipo: true } }));
+
 
     let documentosActualizados = 0;
 
     for (const doc of documentos) {
       const { estado } = recalcularSemaforoDocumento(doc, fechaReferencia);
       if (doc.estadoSemaforo !== estado) {
-        await this.prisma.documento.update({
-          where: { id: doc.id },
-          data: { estadoSemaforo: estado },
+        documentosActualizados += await this.prisma.withRlsContext(CONTEXTO_NOTIFICACIONES, async (tx: Prisma.TransactionClient) => {
+          const { count } = await tx.documento.updateMany({
+            where: { id: doc.id, estadoSemaforo: doc.estadoSemaforo },
+            data: { estadoSemaforo: estado },
+          });
+          if (count) await this.avisos.registrar(tx, { ...doc, estadoSemaforo: estado }, doc.documentoTipo, fechaReferencia);
+          return count;
         });
-        documentosActualizados++;
       }
     }
 

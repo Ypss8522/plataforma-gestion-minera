@@ -1,4 +1,7 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { JwtPayload } from '../common/decorators/current-user.decorator';
+import { AvisosVencimientoService } from '../notificaciones/avisos-vencimiento.service';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../common/storage/storage.service';
 import { CrearDocumentoDto } from './dto/crear-documento.dto';
@@ -14,10 +17,15 @@ export class AcreditacionService {
     private readonly prisma: PrismaService,
     private readonly storageService: StorageService,
     private readonly recalculoService: RecalculoEstadoService,
+    private readonly avisos: AvisosVencimientoService,
   ) {}
 
-  async crearDocumento(dto: CrearDocumentoDto, subidoPor: string) {
-    const tipo = await this.prisma.documentoTipo.findUnique({ where: { id: dto.documentoTipoId } });
+  async crearDocumento(dto: CrearDocumentoDto, actor: JwtPayload) {
+    if (actor.rol === 'TRABAJADOR' && actor.trabajadorId !== dto.trabajadorId) {
+      throw new ForbiddenException('Solo puedes cargar tus propios documentos.');
+    }
+    const tipo = await this.prisma.withRlsContext(actor, (tx: Prisma.TransactionClient) =>
+      tx.documentoTipo.findUnique({ where: { id: dto.documentoTipoId } }));
     if (!tipo) {
       throw new NotFoundException({
         error: { code: 'DOCUMENTO_TIPO_NO_EXISTE', message: 'Tipo de documento inválido.' },
@@ -34,12 +42,6 @@ export class AcreditacionService {
     }
 
     const fechaVencimiento = dto.fechaVencimiento ? new Date(dto.fechaVencimiento) : null;
-    if (fechaVencimiento && fechaVencimiento < new Date()) {
-      throw new BadRequestException({
-        error: { code: 'DOCUMENTO_YA_VENCIDO', message: 'La fecha de vencimiento es anterior a hoy.' },
-      });
-    }
-
     const { estado } = calcularEstadoSemaforo(fechaVencimiento, tipo.ventanaAlertaDias, tipo.requiereVencimiento);
 
     const fileKey = await this.storageService.subirArchivoBase64(
@@ -49,16 +51,20 @@ export class AcreditacionService {
       dto.documentoTipoId,
     );
 
-    const documento = await this.prisma.documento.create({
-      data: {
-        trabajadorId: dto.trabajadorId,
-        documentoTipoId: dto.documentoTipoId,
-        archivoUrl: fileKey,
-        fechaEmision: dto.fechaEmision ? new Date(dto.fechaEmision) : null,
-        fechaVencimiento,
-        estadoSemaforo: estado,
-        subidoPor,
-      },
+    const documento = await this.prisma.withRlsContext(actor, async (tx: Prisma.TransactionClient) => {
+      const creado = await tx.documento.create({
+        data: {
+          trabajadorId: dto.trabajadorId,
+          documentoTipoId: dto.documentoTipoId,
+          archivoUrl: fileKey,
+          fechaEmision: dto.fechaEmision ? new Date(dto.fechaEmision) : null,
+          fechaVencimiento,
+          estadoSemaforo: estado,
+          subidoPor: actor.usuarioId,
+        },
+      });
+      await this.avisos.registrar(tx, creado, tipo, creado.createdAt);
+      return creado;
     });
 
     // Recalcular inmediatamente los contextos del trabajador tras la subida

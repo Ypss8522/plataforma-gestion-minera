@@ -1,3 +1,5 @@
+import { NotificacionesModule } from '../notificaciones/notificaciones.module';
+import { NotificacionesInternasController } from './notificaciones-internas.controller';
 import { Module } from '@nestjs/common';
 import { BullModule } from '@nestjs/bull';
 import { AcreditacionController } from './acreditacion.controller';
@@ -18,11 +20,13 @@ import { MatrizConfigService } from './matriz-config/matriz-config.service';
 
 @Module({
   imports: [
+    NotificacionesModule,
     BullModule.registerQueue({
       name: QUEUE_RECALCULO_ESTADO,
     }),
   ],
   controllers: [
+    NotificacionesInternasController,
     AcreditacionController,
     DocumentosLecturaController,
     MatrizCumplimientoController,

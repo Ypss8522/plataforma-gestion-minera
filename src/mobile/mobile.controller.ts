@@ -1,4 +1,5 @@
-import { Controller, Get, UseGuards, Req } from '@nestjs/common';
+import { PaginaNotificacionesDto } from './pagina-notificaciones.dto';
+import { Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Query, UseGuards, Req } from '@nestjs/common';
 import { Request } from 'express';
 import { Roles } from '../common/decorators/roles.decorator';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -18,7 +19,13 @@ export class MobileController {
   }
 
   @Get('mis-notificaciones')
-  async misNotificaciones(@Req() request: Request & { trabajadorIdSeguro: string }) {
-    return this.mobileService.obtenerMisNotificaciones(request.trabajadorIdSeguro);
+  async misNotificaciones(@Req() request: Request & { trabajadorIdSeguro: string }, @Query() pagina: PaginaNotificacionesDto) {
+    return this.mobileService.obtenerMisNotificaciones(request.trabajadorIdSeguro, pagina);
+  }
+
+  @Patch('mis-notificaciones/:id/leida')
+  @HttpCode(204)
+  marcarLeida(@Req() request: Request & { trabajadorIdSeguro: string }, @Param('id', ParseUUIDPipe) id: string) {
+    return this.mobileService.marcarNotificacionLeida(request.trabajadorIdSeguro, id);
   }
 }

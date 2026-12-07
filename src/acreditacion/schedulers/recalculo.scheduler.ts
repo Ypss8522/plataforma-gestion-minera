@@ -13,7 +13,7 @@ export class RecalculoScheduler implements OnModuleInit {
   ) {}
 
   async onModuleInit() {
-    this.logger.log('Configurando job diario repetible de recálculo en BullMQ/Redis (tz: America/Lima)...');
+    this.logger.log('Configurando job diario repetible de recálculo en Bull/Redis (tz: America/Lima)...');
     try {
       // Limpiar jobs repetibles anteriores para evitar jobs huérfanos sin zona horaria
       const repeatableJobs = await this.recalculoQueue.getRepeatableJobs();
@@ -36,9 +36,9 @@ export class RecalculoScheduler implements OnModuleInit {
           removeOnFail: false,
         },
       );
-      this.logger.log('Job diario repetible de recálculo registrado en BullMQ (00:00 America/Lima).');
+      this.logger.log('Job diario repetible de recálculo registrado en Bull (00:00 America/Lima).');
     } catch (error) {
-      this.logger.error('Error al registrar job repetible en BullMQ:', error);
+      this.logger.error('Error al registrar job repetible en Bull:', error);
     }
   }
 

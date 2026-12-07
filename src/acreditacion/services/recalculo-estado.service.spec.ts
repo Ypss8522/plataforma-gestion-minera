@@ -1,3 +1,4 @@
+import { AvisosVencimientoService } from '../../notificaciones/avisos-vencimiento.service';
 import { Test, TestingModule } from '@nestjs/testing';
 import { RecalculoEstadoService } from './recalculo-estado.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -9,9 +10,10 @@ describe('RecalculoEstadoService', () => {
 
   beforeEach(async () => {
     prisma = {
+      withRlsContext: jest.fn((_actor, fn) => fn(prisma)),
       documento: {
         findMany: jest.fn(),
-        update: jest.fn(),
+        updateMany: jest.fn(),
       },
       trabajador: {
         findUnique: jest.fn(),
@@ -32,6 +34,7 @@ describe('RecalculoEstadoService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         RecalculoEstadoService,
+        { provide: AvisosVencimientoService, useValue: { registrar: jest.fn() } },
         { provide: PrismaService, useValue: prisma },
       ],
     }).compile();
@@ -53,13 +56,13 @@ describe('RecalculoEstadoService', () => {
           documentoTipo: { ventanaAlertaDias: 30, requiereVencimiento: true },
         },
       ]);
-      prisma.documento.update.mockResolvedValue({});
+      prisma.documento.updateMany.mockResolvedValue({ count: 1 });
 
       const actualizados = await service.recalcularSemaforosDocumentos(fechaRef);
 
       expect(actualizados).toBe(1);
-      expect(prisma.documento.update).toHaveBeenCalledWith({
-        where: { id: 'doc-1' },
+      expect(prisma.documento.updateMany).toHaveBeenCalledWith({
+        where: { id: 'doc-1', estadoSemaforo: EstadoSemaforo.VERDE },
         data: { estadoSemaforo: EstadoSemaforo.ROJO },
       });
     });
@@ -80,7 +83,7 @@ describe('RecalculoEstadoService', () => {
 
       const actualizados = await service.recalcularSemaforosDocumentos(fechaRef);
       expect(actualizados).toBe(0);
-      expect(prisma.documento.update).not.toHaveBeenCalled();
+      expect(prisma.documento.updateMany).not.toHaveBeenCalled();
     });
   });
 
