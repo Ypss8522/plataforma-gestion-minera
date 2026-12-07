@@ -5,6 +5,7 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { Test } from '@nestjs/testing';
 import { Prisma } from '@prisma/client';
 import { RecalculoEstadoService } from '../acreditacion/services/recalculo-estado.service';
@@ -26,6 +27,7 @@ suite('SCRUM-23 HTTP, RLS y PostgreSQL', () => {
   const tipoId = randomUUID();
   const usuarioId = randomUUID();
   const rrhhId = randomUUID();
+  const cuentasCuota = Array.from({ length: 100 }, () => randomUUID());
   const otroRrhhId = randomUUID();
   const secret = randomUUID();
   const config = new NotificacionesConfig(new ConfigService({
@@ -67,13 +69,13 @@ suite('SCRUM-23 HTTP, RLS y PostgreSQL', () => {
     await prisma.$executeRaw`GRANT USAGE ON SCHEMA public TO scrum23_pruebas_rls`;
     await prisma.$executeRaw`GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO scrum23_pruebas_rls`;
     const modulo = await Test.createTestingModule({
-      imports: [PrismaModule, MobileModule],
+      imports: [PrismaModule, MobileModule, ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }])],
       controllers: [NotificacionesInternasController],
       providers: [
         { provide: NotificacionesConfig, useValue: config },
         { provide: RecalculoScheduler, useValue: { encolarRecalculoDiario: encolar } },
         JwtStrategy, { provide: ConfigService, useValue: { get: () => secret } },
-        { provide: APP_GUARD, useClass: JwtAuthGuard }],
+        { provide: APP_GUARD, useClass: ThrottlerGuard }, { provide: APP_GUARD, useClass: JwtAuthGuard }],
     }).overrideProvider(PrismaService).useValue(restringido).compile();
     app = modulo.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
@@ -114,7 +116,7 @@ suite('SCRUM-23 HTTP, RLS y PostgreSQL', () => {
   afterAll(async () => {
     if (!prisma) return;
     try {
-      await prisma.envioNotificacion.deleteMany({ where: { usuarioId: { in: [usuarioId, rrhhId, otroRrhhId] } } });
+      await prisma.envioNotificacion.deleteMany({ where: { usuarioId: { in: [usuarioId, rrhhId, otroRrhhId, ...cuentasCuota] } } });
       await prisma.documento.deleteMany({ where: { documentoTipoId: tipoId } });
       await prisma.usuario.deleteMany({ where: { empresaId: { in: [empresaId, otraEmpresaId] } } });
       await prisma.trabajador.deleteMany({ where: { empresaId: { in: [empresaId, otraEmpresaId] } } });
@@ -133,6 +135,10 @@ suite('SCRUM-23 HTTP, RLS y PostgreSQL', () => {
     expect((await fetch(rutaInterna, { method: 'POST' })).status).toBe(403);
     expect(encolar).not.toHaveBeenCalled();
     expect((await fetch(rutaInterna, { method: 'POST', headers: { 'X-Notificaciones-Secret': config.cronSecret } })).status).toBe(202);
+    for (let intento = 0; intento < 3; intento++) {
+      expect((await fetch(rutaInterna, { method: 'POST' })).status).toBe(403);
+    }
+    expect((await fetch(rutaInterna, { method: 'POST', headers: { 'X-Notificaciones-Secret': config.cronSecret } })).status).toBe(429);
     expect(encolar).toHaveBeenCalledTimes(1);
   });
 
@@ -211,4 +217,41 @@ suite('SCRUM-23 HTTP, RLS y PostgreSQL', () => {
       proveedor.mockRestore();
     }
   });
+
+  it('recupera al día siguiente los avisos que superan la cuota diaria aunque el consumidor no se haya ejecutado', async () => {
+    const diaLleno = new Date('2026-12-07T13:00:00Z');
+    const diaSiguiente = new Date('2026-12-08T13:00:00Z');
+    const doc = await prisma.documento.create({ data: {
+      trabajadorId, documentoTipoId: tipoId, archivoUrl: 'ficticio', estadoSemaforo: 'AMARILLO',
+    } });
+    const aviso = await prisma.notificacionVencimiento.create({ data: {
+      trabajadorId, documentoId: doc.id, documentoTipo: 'Prueba cuota', estado: 'AMARILLO', creadaEn: new Date('2026-12-07T06:00Z'),
+    } });
+    await prisma.envioNotificacion.createMany({ data: cuentasCuota.map(cuenta => ({
+      usuarioId: cuenta, rol: 'TRABAJADOR', fechaLocal: '2026-12-07', destinatario: 'cuota@example.test',
+      remitente: config.remitente, asunto: 'Prueba', cuerpo: 'Prueba', estado: 'ENVIADO', intentos: 1,
+      expiraEn: new Date('2026-12-08T05:00Z'),
+    })) });
+    await correos.preparar(diaLleno);
+    const proveedor = jest.spyOn(global, 'fetch').mockResolvedValue(new Response(null, { status: 202 }));
+    try {
+      await correos.enviarSiguiente(diaLleno);
+      expect(proveedor).not.toHaveBeenCalled();
+    } finally {
+      proveedor.mockRestore();
+    }
+    const loteOriginal = await prisma.envioNotificacion.findUniqueOrThrow({
+      where: { usuarioId_fechaLocal: { usuarioId, fechaLocal: '2026-12-07' } },
+    });
+    expect(loteOriginal).toMatchObject({ estado: 'PENDIENTE', intentos: 0 });
+    await correos.preparar(diaSiguiente);
+    await correos.preparar(diaSiguiente);
+    const loteRecuperado = await prisma.envioNotificacion.findUniqueOrThrow({
+      where: { usuarioId_fechaLocal: { usuarioId, fechaLocal: '2026-12-08' } },
+    });
+    expect(loteRecuperado.cuerpo).toContain('Prueba cuota');
+    expect(await prisma.notificacionVencimiento.findUnique({ where: { id: aviso.id } })).toMatchObject({ envioId: loteRecuperado.id });
+    expect(await prisma.envioNotificacion.findUnique({ where: { id: loteOriginal.id } })).toMatchObject({ estado: 'FALLIDO', intentos: 0 });
+  });
+
 });

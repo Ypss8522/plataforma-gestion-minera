@@ -29,3 +29,11 @@ Rama `feat/SCRUM-23-notificaciones-vencimiento`, creada desde el commit `4952151
 - Móvil consume la nueva bandeja paginada y la marca de lectura descritas en [docs/NOTIFICACIONES_VENCIMIENTO.md](../NOTIFICACIONES_VENCIMIENTO.md).
 - Acreditación usa el mismo cálculo del worker y registra avisos al cargar los documentos. Las dependencias del worker tienen las variables obligatorias documentadas en la guía y en `.env.example`.
 - RRHH recibe solo el resumen de la empresa vinculada. Se transmiten a Resend la dirección de correo, el nombre del trabajador en el resumen y la información de vencimiento. El cuerpo y los logs excluyen DNI y enlaces de almacenamiento.
+
+## Revisión previa al PR
+
+- Admitir la primera carga roja es intencional y cubre la decisión de SCRUM-23. Las pruebas confirman el rojo con su aviso y el rechazo de una carga ajena. También verifican que los controles de tamaño, MIME declarado y fecha de vencimiento obligatoria siguen bloqueando solicitudes inválidas antes del almacenamiento. La verificación de contenido en storage sigue por su ruta existente.
+- El consumidor dejó de ser un requisito para recuperar un lote vencido que nunca se intentó. La preparación cierra y recupera ese lote antes de agrupar. Una prueba llenó las 100 plazas, comprobó que el proveedor no recibió el excedente y verificó que el aviso pasó al lote del día siguiente una sola vez aunque se repita la preparación.
+- El disparador usa hashes de longitud fija y comparación en tiempo constante. La prueba HTTP verifica 403 con secreto ausente, 202 con secreto autorizado y 429 al superar cinco solicitudes por minuto.
+- La guía detalla las políticas que SCRUM-28 debe preservar, el rol de migraciones y el tratamiento de datos enviados a Resend. Queda pendiente confirmar con el cliente la forma de identificar al trabajador en el resumen antes de usar datos reales.
+- La revisión aprobó lint, build y **283 pruebas en 28 suites** con PostgreSQL temporal. Cobertura global de líneas **87,31 %**.

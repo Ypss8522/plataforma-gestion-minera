@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { Controller, ForbiddenException, Headers, HttpCode, Post } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { Public } from '../common/decorators/public.decorator';
 import { NotificacionesConfig } from '../notificaciones/notificaciones.config';
 import { RecalculoScheduler } from './schedulers/recalculo.scheduler';
@@ -10,6 +11,7 @@ export class NotificacionesInternasController {
 
   @Public()
   @Post('ejecutar')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(202)
   ejecutar(@Headers('x-notificaciones-secret') recibido?: string) {
     const hash = (valor: string) => createHash('sha256').update(valor).digest();

@@ -42,6 +42,11 @@ export class CorreosNotificacionesService {
         SELECT pg_try_advisory_xact_lock(2307) AS adquirido
       `;
       if (!bloqueo.adquirido) return;
+      // Cierra los lotes antiguos sin intentos antes de agrupar, incluso tras reiniciar ambos procesos.
+      await tx.envioNotificacion.updateMany({
+        where: { estado: 'PENDIENTE', expiraEn: { lte: ahora }, intentos: 0 },
+        data: { estado: 'FALLIDO' },
+      });
       // Recupera avisos de lotes vencidos que nunca llegaron al proveedor.
       await tx.notificacionVencimiento.updateMany({
         where: { envio: { expiraEn: { lte: ahora }, intentos: 0, estado: 'FALLIDO' } },
