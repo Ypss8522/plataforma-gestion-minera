@@ -115,3 +115,11 @@ it('permite documentos sin caducidad y no consulta documentos si no hay requisit
   await expect(evaluar()).resolves.toMatchObject({ requiereOverride: false });
   expect(tx.documento.findMany).not.toHaveBeenCalled();
 });
+
+it('para escoltas bloquea una matriz sin requisitos obligatorios', async () => {
+  const { evaluar, tx } = preparar([], [{ ...licencia, obligatorio: false }]);
+  await expect(evaluar({ ...parametros, exigirRequisitos: true })).resolves.toEqual({
+    codigo: 'MATRIZ_SIN_REQUISITOS', requiereOverride: true, documentosBloqueantes: [], documentosFaltantes: [],
+  });
+  expect(tx.documento.findMany).not.toHaveBeenCalled();
+});

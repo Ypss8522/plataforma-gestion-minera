@@ -17,8 +17,8 @@ function diaUtc(fecha: Date): number {
 export class VencimientosProgramacionService {
   async evaluar(
     tx: Prisma.TransactionClient,
-    { trabajadorId, mineraId, fechaInicio, fechaFin }: {
-      trabajadorId: string; mineraId: string; fechaInicio: Date; fechaFin: Date | null;
+    { trabajadorId, mineraId, fechaInicio, fechaFin, exigirRequisitos = false }: {
+      trabajadorId: string; mineraId: string; fechaInicio: Date; fechaFin: Date | null; exigirRequisitos?: boolean;
     },
   ) {
     const inicio = diaUtc(fechaInicio);
@@ -73,6 +73,9 @@ export class VencimientosProgramacionService {
     const tipos = new Map([...requisitosPorCargo.values()].flatMap(grupo => seleccionarVersionVigente(grupo).requisitos
       .filter(requisito => requisito.obligatorio).map(requisito => [requisito.documentoTipoId, requisito.documentoTipo] as const)));
 
+    if (tipos.size === 0 && exigirRequisitos) {
+      return { codigo: 'MATRIZ_SIN_REQUISITOS' as const, requiereOverride: true, documentosBloqueantes, documentosFaltantes };
+    }
     if (tipos.size === 0) return { requiereOverride: false, documentosBloqueantes, documentosFaltantes };
     const documentos = await tx.documento.findMany({
       where: { trabajadorId, documentoTipoId: { in: [...tipos.keys()] } },

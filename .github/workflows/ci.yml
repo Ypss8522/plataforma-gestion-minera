@@ -60,6 +60,7 @@ jobs:
         env:
           SCRUM17_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
           SCRUM19_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
+          SCRUM21_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
         run: npm test
 
       - name: Build (valida que compile)
