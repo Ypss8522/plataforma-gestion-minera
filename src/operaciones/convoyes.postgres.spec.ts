@@ -62,7 +62,7 @@ suite('Convoyes por HTTP con PostgreSQL y JWT', () => {
     prisma = new PrismaService({ datasourceUrl: url });
     const modulo = await Test.createTestingModule({
       imports: [PrismaModule, OperacionesModule],
-      providers: [JwtStrategy, { provide: ConfigService, useValue: new ConfigService({ JWT_SECRET: secret }) },
+      providers: [JwtStrategy, { provide: ConfigService, useValue: { get: () => secret } },
         { provide: APP_GUARD, useClass: JwtAuthGuard }],
     }).overrideProvider(PrismaService).useValue(prisma).compile();
     app = modulo.createNestApplication();

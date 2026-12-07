@@ -41,3 +41,7 @@ Operaciones dispone de cinco rutas nuevas y puede presentar en la UI la lista co
 ## Verificación local
 
 Lint y build aprobados. Jest con las tres suites PostgreSQL habilitadas aprobó **273 pruebas en 26 suites**, con **87,54 % de cobertura global de líneas**.
+
+## Revisión de CI
+
+La suite HTTP usa su propia clave de JWT mediante el proveedor de configuración de prueba. Esto evita que la variable JWT_SECRET de CI sustituya la clave con la que se firman los tokens de la suite. El ajuste está cubierto por la ejecución conjunta de PostgreSQL realizada en la revisión de SCRUM-23.
