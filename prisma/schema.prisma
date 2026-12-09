@@ -127,6 +127,8 @@ model Trabajador {
   convoyMiembros  ConvoyMiembro[]
   usuario         Usuario?
 
+  notificaciones NotificacionVencimiento[]
+
   @@index([apellidos])
   @@index([empresaId])
   @@map("trabajador")
@@ -215,6 +217,8 @@ model Documento {
 
   trabajador    Trabajador    @relation(fields: [trabajadorId], references: [id])
   documentoTipo DocumentoTipo @relation(fields: [documentoTipoId], references: [id])
+
+  notificaciones NotificacionVencimiento[]
 
   @@index([trabajadorId])
   @@index([fechaVencimiento])
@@ -342,4 +346,55 @@ model AuditoriaLog {
   @@index([entidad, entidadId])
   @@index([createdAt])
   @@map("auditoria_log")
+}
+
+enum EstadoEnvioNotificacion {
+  PENDIENTE
+  ENVIADO
+  FALLIDO
+  OMITIDO
+}
+
+model NotificacionVencimiento {
+  id               String           @id @default(uuid())
+  documentoId      String           @map("documento_id")
+  trabajadorId     String           @map("trabajador_id")
+  estado           EstadoSemaforo
+  documentoTipo    String           @map("documento_tipo")
+  fechaVencimiento DateTime?        @map("fecha_vencimiento")
+  creadaEn         DateTime         @default(now()) @map("creada_en")
+  leidaEn          DateTime?        @map("leida_en")
+  envioId          String?          @map("envio_id")
+
+  documento  Documento         @relation(fields: [documentoId], references: [id], onDelete: Cascade)
+  trabajador Trabajador        @relation(fields: [trabajadorId], references: [id], onDelete: Cascade)
+  envio      EnvioNotificacion? @relation(fields: [envioId], references: [id])
+
+  @@unique([documentoId, estado])
+  @@index([trabajadorId, creadaEn, id])
+  @@index([envioId, creadaEn])
+  @@map("notificacion_vencimiento")
+}
+
+model EnvioNotificacion {
+  id              String                  @id @default(uuid())
+  usuarioId       String                  @map("usuario_id")
+  rol             RolUsuario
+  empresaId       String?                 @map("empresa_id")
+  trabajadorId    String?                 @map("trabajador_id")
+  fechaLocal      String                  @map("fecha_local")
+  destinatario    String
+  remitente       String
+  asunto          String
+  cuerpo          String
+  estado          EstadoEnvioNotificacion @default(PENDIENTE)
+  intentos        Int                     @default(0)
+  disponibleEn    DateTime                @default(now()) @map("disponible_en")
+  expiraEn        DateTime                @map("expira_en")
+
+  notificaciones NotificacionVencimiento[]
+
+  @@unique([usuarioId, fechaLocal])
+  @@index([estado, disponibleEn])
+  @@map("envio_notificacion")
 }

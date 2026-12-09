@@ -18,7 +18,7 @@ export class AcreditacionController {
   @Post()
   @Roles(RolUsuario.RRHH, RolUsuario.TRABAJADOR, RolUsuario.SUPER_ADMIN)
   async crear(@Body() dto: CrearDocumentoDto, @CurrentUser() actor: JwtPayload) {
-    return this.acreditacionService.crearDocumento(dto, actor.usuarioId);
+    return this.acreditacionService.crearDocumento(dto, actor);
   }
 
   @Post('recalculo-diario')

@@ -1,3 +1,5 @@
+import { Prisma } from '@prisma/client';
+import { PaginaNotificacionesDto } from './pagina-notificaciones.dto';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -46,7 +48,32 @@ export class MobileService {
     });
   }
 
-  async obtenerMisNotificaciones(trabajadorId: string) {
-    return { trabajadorId, notificaciones: [] };
+  obtenerMisNotificaciones(trabajadorId: string, { page, limit }: PaginaNotificacionesDto) {
+    return this.prisma.withRlsContext({ rol: 'TRABAJADOR', trabajadorId }, async (tx: Prisma.TransactionClient) => {
+      const where = { trabajadorId };
+      const notificaciones = await tx.notificacionVencimiento.findMany({
+        where,
+        select: { id: true, documentoId: true, documentoTipo: true, estado: true,
+          fechaVencimiento: true, creadaEn: true, leidaEn: true },
+        orderBy: [{ creadaEn: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+      });
+      const total = await tx.notificacionVencimiento.count({ where });
+      return { trabajadorId, notificaciones, page, limit, total };
+    });
+  }
+
+  async marcarNotificacionLeida(trabajadorId: string, id: string) {
+    await this.prisma.withRlsContext({ rol: 'TRABAJADOR', trabajadorId }, async (tx: Prisma.TransactionClient) => {
+      const where = { id, trabajadorId };
+      const { count } = await tx.notificacionVencimiento.updateMany({
+        where: { ...where, leidaEn: null },
+        data: { leidaEn: new Date() },
+      });
+      if (!count && !await tx.notificacionVencimiento.count({ where })) {
+        throw new NotFoundException('Notificación no encontrada.');
+      }
+    });
   }
 }

@@ -1,3 +1,4 @@
+import { CorreosNotificacionesService } from '../../notificaciones/correos-notificaciones.service';
 import { Process, Processor } from '@nestjs/bull';
 import { Logger } from '@nestjs/common';
 import { Job } from 'bull';
@@ -12,19 +13,23 @@ import { RecalculoEstadoService } from '../services/recalculo-estado.service';
 export class RecalculoEstadoProcessor {
   private readonly logger = new Logger(RecalculoEstadoProcessor.name);
 
-  constructor(private readonly recalculoService: RecalculoEstadoService) {}
+  constructor(
+    private readonly recalculoService: RecalculoEstadoService,
+    private readonly correos: CorreosNotificacionesService,
+  ) {}
 
   @Process(JOB_RECALCULO_DIARIO)
   async procesarRecalculoDiario(job: Job) {
-    this.logger.log(`[BullMQ Worker] Ejecutando job diario de recálculo (Job ID: ${job.id})`);
+    this.logger.log(`[Bull Worker] Ejecutando job diario de recálculo (Job ID: ${job.id})`);
     const resultado = await this.recalculoService.recalcularTodosLosTrabajadores();
-    this.logger.log(`[BullMQ Worker] Job diario completado: ${JSON.stringify(resultado)}`);
+    this.logger.log(`[Bull Worker] Job diario completado: ${JSON.stringify(resultado)}`);
+    await this.correos.recuperarPendientes();
     return resultado;
   }
 
   @Process(JOB_RECALCULO_TRABAJADOR)
   async procesarRecalculoTrabajador(job: Job<{ trabajadorId: string }>) {
-    this.logger.log(`[BullMQ Worker] Recalculando trabajador ${job.data.trabajadorId} (Job ID: ${job.id})`);
+    this.logger.log(`[Bull Worker] Recalculando trabajador ${job.data.trabajadorId} (Job ID: ${job.id})`);
     return this.recalculoService.recalcularTrabajador(job.data.trabajadorId);
   }
 }

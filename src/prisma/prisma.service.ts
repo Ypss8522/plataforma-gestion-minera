@@ -14,6 +14,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
   async withRlsContext<T>(
     params: { rol: string; trabajadorId?: string | null; empresaId?: string | null },
     fn: (tx: any) => Promise<T>,
+    opciones?: { timeout: number },
   ): Promise<T> {
     return this.$transaction(async (tx) => {
       await tx.$executeRawUnsafe(`SET LOCAL app.rol = '${params.rol}'`);
@@ -24,6 +25,6 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
         await tx.$executeRawUnsafe(`SET LOCAL app.empresa_id = '${params.empresaId}'`);
       }
       return fn(tx);
-    });
+    }, opciones);
   }
 }
