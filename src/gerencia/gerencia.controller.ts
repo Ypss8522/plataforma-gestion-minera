@@ -1,8 +1,10 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { RolUsuario } from '@prisma/client';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { RolesGuard } from '../common/guards/roles.guard';
-import { RolUsuario } from '@prisma/client';
 import { GerenciaService } from './gerencia.service';
+import { ReportesQueryDto } from './reportes-query.dto';
 
 @Controller('api/v1/reportes')
 @UseGuards(RolesGuard)
@@ -11,12 +13,12 @@ export class GerenciaController {
   constructor(private readonly gerenciaService: GerenciaService) {}
 
   @Get('personal-100-porciento')
-  async personal100(@Query('mineraId') mineraId?: string, @Query('cargoId') cargoId?: string) {
-    return this.gerenciaService.reportePersonal100({ mineraId, cargoId });
+  personal100(@Query() filtros: ReportesQueryDto, @CurrentUser('rol') rol: RolUsuario) {
+    return this.gerenciaService.reportePersonal100(filtros, rol);
   }
 
   @Get('lead-time-habilitacion')
-  async leadTime(@Query('mineraId') mineraId?: string, @Query('cargoId') cargoId?: string) {
-    return this.gerenciaService.reporteLeadTime({ mineraId, cargoId });
+  leadTime(@Query() filtros: ReportesQueryDto, @CurrentUser('rol') rol: RolUsuario) {
+    return this.gerenciaService.reporteLeadTime(filtros, rol);
   }
 }

@@ -61,6 +61,7 @@ jobs:
           SCRUM17_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
           SCRUM19_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
           SCRUM21_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
+          SCRUM22_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
           SCRUM23_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
         run: npm test -- --runInBand
 
