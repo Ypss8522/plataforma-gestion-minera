@@ -184,7 +184,7 @@ export class OperacionesController {
   // OTROS ENDPOINTS EXISTENTES
   // ----------------------------------------------------
 
-  @Get('trabajadores/buscar-por-competencia')
+  @Get(['operaciones/trabajadores/buscar-por-competencia', 'trabajadores/buscar-por-competencia'])
   @Roles(RolUsuario.OPERACIONES, RolUsuario.RRHH, RolUsuario.GERENCIA, RolUsuario.SUPER_ADMIN)
   async buscarPorCompetencia(
     @Query('tag') tag: string | string[],

@@ -90,8 +90,7 @@ export class AcreditacionService {
         error: { code: 'TIPO_ARCHIVO_NO_PERMITIDO', message: 'Solo se permiten imágenes JPEG/PNG o PDF.' },
       });
     }
-    const tamanoAprox = (base64.length * 3) / 4;
-    if (tamanoAprox > TAMANO_MAX_BYTES) {
+    if (Buffer.byteLength(base64, 'base64') > TAMANO_MAX_BYTES) {
       throw new BadRequestException({
         error: { code: 'ARCHIVO_MUY_GRANDE', message: 'El archivo excede el tamaño máximo permitido (10MB).' },
       });
