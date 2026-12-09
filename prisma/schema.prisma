@@ -240,8 +240,24 @@ model TrabajadorEstadoContexto {
   minera     Minera     @relation(fields: [mineraId], references: [id])
   cargo      Cargo      @relation(fields: [cargoId], references: [id])
 
+  historial EstadoContextoHistorial[]
+
   @@unique([trabajadorId, mineraId, cargoId])
   @@map("trabajador_estado_contexto")
+}
+
+model EstadoContextoHistorial {
+  id                BigInt    @id @default(autoincrement())
+  contextoId        String    @map("contexto_id")
+  registradoEn      DateTime  @default(now()) @map("registrado_en") @db.Timestamptz(3)
+  porcentajeAvance  Decimal   @map("porcentaje_avance") @db.Decimal(5, 2)
+  es100Porciento    Boolean   @map("es_100_porciento")
+  fechaHabilitacion DateTime? @map("fecha_habilitacion") @db.Timestamptz(3)
+
+  contexto TrabajadorEstadoContexto @relation(fields: [contextoId], references: [id], onDelete: Cascade)
+
+  @@index([contextoId, registradoEn(sort: Desc), id(sort: Desc)])
+  @@map("estado_contexto_historial")
 }
 
 model FrenteTrabajo {
