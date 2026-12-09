@@ -173,14 +173,15 @@ function ficha(node, worker, ctx, rrhh) {
         } });
         form.reset();
         form.elements.fechaVencimiento.required = false;
-        feedback(status, info.mensaje ?? 'Documento cargado.', 'success');
         if (ultimaMatriz) {
           try {
             await consultar(ultimaMatriz);
           } catch {
             if (!ctx.signal.aborted) feedback(status, 'Documento cargado. Vuelve a consultar la matriz para actualizarla.', 'success');
+            return;
           }
         }
+        feedback(status, info.mensaje ?? 'Documento cargado.', 'success');
       }, 'Cargando documento…');
     });
   }

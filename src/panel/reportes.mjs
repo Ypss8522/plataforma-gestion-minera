@@ -6,8 +6,8 @@ export function reportes(container, ctx) {
     <section class="card report-filters" aria-label="Filtros de reportes">
       <form id="filtrar-reportes" class="filter-grid">
         <label>Cargo<select name="cargoId">${options(ctx.cargos, '', 'Todos los cargos')}</select></label>
-        <label data-historico hidden>Desde<input name="desde" type="date" disabled></label>
-        <label data-historico hidden>Hasta<input name="hasta" type="date" disabled></label>
+        <label class="report-date">Desde<input name="desde" type="date"></label>
+        <label class="report-date">Hasta<input name="hasta" type="date"></label>
         <button class="secondary" type="submit">Actualizar reportes</button>
         <p class="feedback" data-status aria-live="polite" hidden></p>
       </form>
@@ -26,15 +26,10 @@ export function reportes(container, ctx) {
       ctx.request('reportes/personal-100-porciento', { query }),
       ctx.request('reportes/lead-time-habilitacion', { query }),
     ]);
-    const historico = Array.isArray(avance.tendenciaHistorica) && Array.isArray(lead.serie);
-    for (const label of form.querySelectorAll('[data-historico]')) {
-      label.hidden = !historico;
-      const input = label.querySelector('input');
-      input.disabled = !historico;
-      if (historico) input.value = avance.rango?.[input.name] ?? input.value;
-    }
+    form.elements.desde.value = avance.rango.desde;
+    form.elements.hasta.value = avance.rango.hasta;
     detenerGraficos();
-    detenerGraficos = render(output, avance, lead, historico);
+    detenerGraficos = render(output, avance, lead);
   }
 
   form.addEventListener('submit', (event) => {
@@ -44,26 +39,26 @@ export function reportes(container, ctx) {
   busy(form, cargar, 'Cargando reportes…');
 }
 
-function render(node, avance, lead, historico) {
-  const { resumen } = avance;
+function render(node, avance, lead) {
+  const { resumen, rango } = avance;
   const cards = [
-    [historico ? 'Trabajadores evaluados' : 'Contextos evaluados', number(resumen.totalTrabajadores)],
-    [historico ? 'Personal al 100 %' : 'Contextos al 100 %', percent(resumen.porcentaje100)],
+    ['Trabajadores evaluados', number(resumen.totalTrabajadores)],
+    ['Personal al 100 %', percent(resumen.porcentaje100)],
     ['Avance promedio', percent(resumen.avancePromedio)],
   ];
-  if (!historico) cards.pop();
   node.innerHTML = `
     <div class="stats" aria-label="Indicadores de acreditación">
       ${cards.map(([label, value]) => '<div class="metric"><span>' + label + '</span><strong>' + value + '</strong></div>').join('')}
     </div>
-    ${historico ? `<section class="card chart">
-      <header class="card-heading"><h2>Tendencia de acreditación</h2></header>
+    <section class="card chart">
+      <header class="card-heading"><div><h2>Tendencia de acreditación</h2>
+        <p>${date(rango.desde)} al ${date(rango.hasta)} · Hora de Lima</p></div></header>
       ${seriesMarkup('avance', avance.tendenciaHistorica, ['Personal al 100 %', 'Avance promedio'],
         [point => percent(point.porcentaje100), point => percent(point.avancePromedio)])}
-    </section>` : '<p class="feedback">La versión actual de la API entrega el estado vigente. El histórico y los filtros por fechas estarán disponibles con la actualización de reportes.</p>'}
+    </section>
     <div class="report-columns">
       ${barras('Distribución por minera', 'minera', avance.distribucionPorMinera)}
-      ${historico ? barras('Distribución por cargo', 'cargo', avance.distribucionPorCargo) : ''}
+      ${barras('Distribución por cargo', 'cargo', avance.distribucionPorCargo)}
     </div>
     <section class="card chart">
       <header class="card-heading"><div><h2>Tiempo de habilitación</h2><p>${number(lead.muestra)} contextos en la muestra</p></div></header>
@@ -72,9 +67,9 @@ function render(node, avance, lead, historico) {
           .map(([label, value]) => '<div class="metric"><span>' + label + '</span><strong>' +
             (lead.muestra ? number(value) + ' <small>días</small>' : '—') + '</strong></div>').join('')}
       </div>
-      ${historico ? seriesMarkup('lead', lead.serie, ['Promedio', 'Mediana', 'P90'], [
+      ${seriesMarkup('lead', lead.serie, ['Promedio', 'Mediana', 'P90'], [
         point => number(point.leadTimePromedioDias), point => number(point.leadTimeMedianaDias), point => number(point.leadTimeP90Dias),
-      ]) : ''}
+      ])}
     </section>`;
   const disconnect = [];
   if (node.querySelector('#avance')) disconnect.push(linea(node.querySelector('#avance'), avance.tendenciaHistorica,
