@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es-PE">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' __API_ORIGIN__; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="api-origin" content="__API_ORIGIN__">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#123f38">
+  <meta name="description" content="Revisa tus documentos y avisos de vencimiento.">
+  <title>Mi acreditación minera</title>
+  <link rel="manifest" href="__ASSETS__manifest.webmanifest">
+  <link rel="icon" href="__ASSETS__icono-192.png">
+  <link rel="apple-touch-icon" href="__ASSETS__icono-192.png">
+  <link rel="stylesheet" href="__ASSETS__estilos.css">
+  <script type="module" src="__ASSETS__app.mjs"></script>
+</head>
+<body>
+<header><div class="barra"><img width="48" height="48" src="__ASSETS__icono-192.png" alt=""><strong>Mi acreditación</strong><button type="button" id="salir" hidden>Salir</button></div></header>
+<main>
+  <div id="actualizacion" hidden><p>Hay una nueva versión. Al actualizar, tendrás que volver a ingresar.</p><button id="actualizar" type="button">Actualizar ahora</button></div>
+  <div id="vista"></div>
+  <div role="status" aria-live="polite" aria-atomic="true" id="mensaje"></div>
+  <noscript>Activa JavaScript en tu navegador para ingresar.</noscript>
+</main>
+<nav hidden aria-label="Navegación principal"><div>
+  <button type="button" data-vista="inicio">Inicio</button>
+  <button type="button" data-vista="documentos">Documentos</button>
+  <button type="button" data-vista="avisos">Avisos</button>
+</div></nav>
+</body></html>

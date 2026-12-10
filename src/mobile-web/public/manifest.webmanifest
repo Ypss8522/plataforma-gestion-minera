@@ -1,0 +1,11 @@
+{
+  "id": "/", "start_url": "/", "scope": "/", "display": "standalone",
+  "lang": "es-PE", "name": "Mi acreditación minera", "short_name": "Acreditación",
+  "description": "Consulta tus documentos y avisos de vencimiento.",
+  "background_color": "#f4f6f3", "theme_color": "#123f38",
+  "icons": [
+    { "src": "icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
