@@ -32,6 +32,7 @@ export class CorreosNotificacionesService {
   }
 
   async preparar(ahora = new Date()) {
+    if (!this.config.envioHabilitado) return;
     const fechaLocal = LIMA.format(ahora);
     const corte = new Date(fechaLocal + 'T07:00:00-05:00');
     if (ahora < corte || ahora < this.config.activaDesde) return;
@@ -151,6 +152,7 @@ export class CorreosNotificacionesService {
   }
 
   async enviarSiguiente(ahora = new Date()) {
+    if (!this.config.envioHabilitado) return;
     const lote = await this.prisma.withRlsContext(CONTEXTO_NOTIFICACIONES, async (tx: Prisma.TransactionClient) => {
       await tx.envioNotificacion.updateMany({
         where: { estado: 'PENDIENTE', disponibleEn: { lte: ahora }, OR: [{ expiraEn: { lte: ahora } }, { intentos: { gte: 5 } }] },

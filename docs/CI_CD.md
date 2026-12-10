@@ -6,7 +6,7 @@
 Feature branch → Pull Request → CI (GitHub Actions) → Merge a main → CD (Render, automático)
 ```
 
-- **CI**: `.github/workflows/ci.yml`. Corre en cada PR: lint, valida migraciones de Prisma, tests, build.
+- **CI**: `.github/workflows/ci.yml`. Corre en cada PR: lint, valida migraciones de Prisma, tests, build y arranque HTTP en desarrollo y producción a partir de las claves declaradas en `.env.example`.
 - **CD**: lo hace **Render**, sin workflow adicional. Con `autoDeploy: true` en `render.yaml`, cada push a `main` dispara build + deploy solo.
 
 **IMPORTANTE — estructura del repo:** el código vive en la **raíz del repositorio**
@@ -23,6 +23,7 @@ Troubleshooting al final, fue exactamente la causa de que el CI se quedara
 ```bash
 docker compose up -d
 cp .env.example .env
+# Completa los secretos locales indicados en el archivo.
 npm install
 npm run prisma:migrate
 ```
@@ -31,23 +32,43 @@ Comitea `prisma/migrations/` al repo — sin ella, `migrate deploy` en Render no
 ### 2. Crear los servicios en Render usando el Blueprint
 1. https://dashboard.render.com → **New +** → **Blueprint**.
 2. Conecta GitHub y selecciona el repo.
-3. Render detecta `render.yaml` en la raíz automáticamente y muestra los 3 recursos: `minera-postgres`, `minera-redis`, `minera-backend`. Click **Apply**.
-4. Render genera `JWT_SECRET` automáticamente. Las variables `STORAGE_ENDPOINT`, `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY` están marcadas como `sync: false` en el blueprint — debes ingresarlas manualmente en el dashboard (Environment del servicio `minera-backend`) con tus credenciales reales de Cloudflare R2, ya que son secretos que no deben vivir en `render.yaml`.
-5. Ajusta `CORS_ORIGINS` cuando tengan el dominio real del frontend.
+3. El Blueprint declara `minera-redis` y `minera-backend`. PostgreSQL de staging está en Supabase.
+4. Completa el entorno del backend. Render solicita los valores con `sync: false` al crear el Blueprint. Para un servicio existente, añádelos manualmente en **Environment** antes de desplegar. [Variables en Blueprints](https://render.com/docs/blueprint-spec#prompting-for-secret-values)
 
-### 3. Confirmar el plan de los servicios
-Los planes `free` son solo para desarrollo:
-- **Free web service**: se "duerme" tras 15 min sin tráfico (~30-50s en despertar).
-- **Free Postgres**: expira a los 30 días — hacer upgrade antes de esa fecha si el proyecto sigue activo.
+### Variables del despliegue
+
+| Variable | Valor o procedencia |
+|---|---|
+| `NODE_ENV` | `production` en Render. Activa la validación obligatoria de Resend. |
+| `PORT` | Render proporciona el puerto; Nest usa 3000 como alternativa local. |
+| `DATABASE_URL` | Conexión de la API a Supabase con `minera_app`, pooler de transacciones en 6543 y `pgbouncer=true`. Secreto. |
+| `DIRECT_URL` | Conexión de migraciones con `postgres` en 5432 (directa o pooler en modo sesión). Secreto. |
+| `REDIS_HOST`, `REDIS_PORT` | Render los toma del servicio Redis. Valores locales predeterminados: localhost y 6379. |
+| `REDIS_PASSWORD` | Opcional. Configurar en Environment si Redis exige autenticación. |
+| `JWT_SECRET` | Clave aleatoria generada por Render; conservar su valor entre despliegues. |
+| `CORS_ORIGINS` | Orígenes autorizados separados por coma sin espacios. Ajustar el Blueprint al dominio del frontend. |
+| `STORAGE_ENDPOINT`, `STORAGE_BUCKET` | Endpoint S3 compatible y nombre del bucket R2. |
+| `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY` | Credenciales de almacenamiento configuradas en Environment. |
+| `STORAGE_SIGNED_URL_EXPIRY_SECONDS` | 300 segundos para los enlaces firmados. |
+| `NOTIFICACIONES_ACTIVAS_DESDE` | Instante ISO con zona. El valor visible del Blueprint es el 10 de diciembre de 2026 a medianoche de Lima. Conservar el corte acordado en bases ya activas. |
+| `NOTIFICACIONES_CRON_SECRET` | Secreto aleatorio de al menos 32 caracteres, compartido con el disparador externo. |
+| `RESEND_API_KEY`, `RESEND_FROM` | Clave de Resend y remitente del dominio verificado. Ambos se configuran manualmente en producción. |
+| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | Solo para el seed manual. El seed exige una contraseña de al menos 12 caracteres; el despliegue ordinario no ejecuta el seed. |
+
+### Arranque con migraciones
+
+El comando de Render es `npm run prisma:migrate:deploy && npm run start:prod`. Cada instancia comprueba las migraciones pendientes antes de abrir el puerto. Si falla Prisma, el proceso se detiene. Dos arranques simultáneos compiten por el bloqueo de migración de PostgreSQL; una instancia puede agotar la espera y necesitar otro arranque después de que termine la primera. Mantén el bloqueo habilitado y diseña las migraciones para que la versión anterior pueda seguir sirviendo durante la transición. [Bloqueo de Prisma Migrate](https://www.prisma.io/docs/orm/prisma-migrate/workflows/development-and-production#advisory-locking)
+
+Una migración larga retrasa tanto la apertura del puerto como la respuesta de `/api/v1/health` y puede hacer que Render declare fallido el despliegue. Para cambios de gran volumen, planifica una ejecución controlada antes del despliegue o una etapa de predeploy si el plan la admite. Tras un fallo, revisa los logs de Prisma y el estado de las migraciones antes de reintentar. [Flujo de despliegue de Render](https://render.com/docs/deploys)
 
 ### 4. Aplicar RLS la primera vez (manual)
 ```bash
-psql "postgresql://...render-url.../minera_acreditacion" -f prisma/rls-policies.sql
+psql "$DIRECT_URL" -f prisma/rls-policies.sql
 ```
 
 ### 4.1 Cargar datos semilla (manual)
 ```bash
-DATABASE_URL="postgresql://...render-url.../minera_acreditacion" npm run prisma:seed
+npm run prisma:seed
 ```
 
 ### 4.2 Checklist de base de datos
@@ -55,7 +76,7 @@ DATABASE_URL="postgresql://...render-url.../minera_acreditacion" npm run prisma:
 - [ ] `prisma migrate deploy` corrió en el primer deploy (tablas existen).
 - [ ] RLS aplicado manualmente.
 - [ ] Seed corrido manualmente.
-- [ ] Vigilar la caducidad de 30 días del plan free de Postgres.
+- [ ] Probar el endpoint de salud después de las migraciones.
 
 ### 5. Proteger la rama `main` en GitHub
 GitHub → repo → **Settings → Branches → Add branch protection rule** → `main`:

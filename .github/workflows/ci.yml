@@ -11,6 +11,16 @@ jobs:
     runs-on: ubuntu-latest
 
     services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
       postgres:
         image: postgres:15-alpine
         env:
@@ -59,6 +69,12 @@ jobs:
       - name: Activar políticas RLS de la base de pruebas
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/rls-policies.sql
 
+      - name: Build (valida que compile)
+        run: npm run build
+
+      - name: Arranque desde .env.example y health HTTP
+        run: node scripts/probar-arranque.mjs
+
       - name: Tests
         env:
           SCRUM17_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
@@ -67,9 +83,6 @@ jobs:
           SCRUM22_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
           SCRUM23_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
         run: npm test -- --runInBand
-
-      - name: Build (valida que compile)
-        run: npm run build
 
   recordatorio-rls:
     needs: ci
