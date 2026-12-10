@@ -29,7 +29,13 @@ export class RecalculoEstadoProcessor {
 
   @Process(JOB_RECALCULO_TRABAJADOR)
   async procesarRecalculoTrabajador(job: Job<{ trabajadorId: string }>) {
-    this.logger.log(`[Bull Worker] Recalculando trabajador ${job.data.trabajadorId} (Job ID: ${job.id})`);
-    return this.recalculoService.recalcularTrabajador(job.data.trabajadorId);
+    this.logger.log(`[Bull Worker] Ejecutando recálculo individual (Job ID: ${job.id})`);
+    try {
+      return await this.recalculoService.recalcularTrabajador(job.data.trabajadorId);
+    } catch {
+      const mensaje = 'Falló el recálculo individual de acreditación.';
+      this.logger.error(mensaje);
+      throw new Error(mensaje);
+    }
   }
 }

@@ -35,6 +35,8 @@ suite('SCRUM-23 HTTP, RLS y PostgreSQL', () => {
     NOTIFICACIONES_CRON_SECRET: randomUUID(), RESEND_API_KEY: 'solo-prueba', RESEND_FROM: 'minera@example.test',
   }));
   const jwt = new JwtService({ secret });
+  const mineraId = randomUUID();
+  const cargoId = randomUUID();
   const trabajadorId = randomUUID();
   const otroTrabajadorId = randomUUID();
   const roja = randomUUID();
@@ -45,6 +47,8 @@ suite('SCRUM-23 HTTP, RLS y PostgreSQL', () => {
   let prisma: PrismaService;
   let restringido: PrismaService;
   let correos: CorreosNotificacionesService;
+  let avisos: AvisosVencimientoService;
+  let recalc: RecalculoEstadoService;
   let app: INestApplication;
   let ruta: string;
   let rutaInterna: string;
@@ -94,6 +98,10 @@ suite('SCRUM-23 HTTP, RLS y PostgreSQL', () => {
       { id: otroRrhhId, email: 'rrhh-' + otroRrhhId + '@example.test', passwordHash: 'prueba', rol: 'RRHH', empresaId: otraEmpresaId },
     ] });
     const tipo = await prisma.documentoTipo.create({ data: { id: tipoId, nombre: 'Licencia', categoria: 'LICENCIA' } });
+    await prisma.minera.create({ data: { id: mineraId, nombre: mineraId } });
+    await prisma.cargo.create({ data: { id: cargoId, nombre: cargoId } });
+    await prisma.empresaMinera.createMany({ data: [empresaId, otraEmpresaId].map(id => ({ empresaId: id, mineraId })) });
+    await prisma.matrizRequisito.create({ data: { mineraId, cargoId, documentoTipoId: tipoId, vigenteDesde: new Date('2026-01-01') } });
     const base = { trabajadorId, documentoTipoId: tipoId, archivoUrl: 'ficticio', createdAt: new Date('2026-12-02T12:00:00Z') };
     await prisma.documento.createMany({ data: [
       { ...base, id: roja, fechaVencimiento: new Date('2026-12-04T12:00:00Z'), estadoSemaforo: 'VERDE' },
@@ -101,10 +109,10 @@ suite('SCRUM-23 HTTP, RLS y PostgreSQL', () => {
       { ...base, id: historica, fechaVencimiento: new Date('2026-11-20T12:00:00Z'), estadoSemaforo: 'VERDE', createdAt: new Date('2026-11-01T12:00:00Z') },
       { ...base, id: primeraCarga, trabajadorId: otroTrabajadorId, fechaVencimiento: new Date('2026-12-30T12:00:00Z'), estadoSemaforo: 'AMARILLO' },
     ] });
-    const avisos = new AvisosVencimientoService(config);
-    const recalc = new RecalculoEstadoService(restringido, avisos);
-    await recalc.recalcularSemaforosDocumentos(new Date('2026-12-06T06:00:00Z'));
-    await recalc.recalcularSemaforosDocumentos(new Date('2026-12-06T06:00:00Z'));
+    avisos = new AvisosVencimientoService(config);
+    recalc = new RecalculoEstadoService(restringido, avisos);
+    await recalc.recalcularTrabajador(trabajadorId, new Date('2026-12-06T06:00:00Z'));
+    await recalc.recalcularTrabajador(trabajadorId, new Date('2026-12-06T06:00:00Z'));
     const doc = await prisma.documento.findUniqueOrThrow({ where: { id: primeraCarga } });
     await restringido.withRlsContext({ rol: 'TRABAJADOR', trabajadorId: otroTrabajadorId }, async (tx: Prisma.TransactionClient) => {
       await avisos.registrar(tx, doc, tipo, doc.createdAt);
@@ -119,6 +127,11 @@ suite('SCRUM-23 HTTP, RLS y PostgreSQL', () => {
       await prisma.envioNotificacion.deleteMany({ where: { usuarioId: { in: [usuarioId, rrhhId, otroRrhhId, ...cuentasCuota] } } });
       await prisma.documento.deleteMany({ where: { documentoTipoId: tipoId } });
       await prisma.usuario.deleteMany({ where: { empresaId: { in: [empresaId, otraEmpresaId] } } });
+      await prisma.trabajadorEstadoContexto.deleteMany({ where: { mineraId } });
+      await prisma.empresaMinera.deleteMany({ where: { mineraId } });
+      await prisma.matrizRequisito.deleteMany({ where: { mineraId } });
+      await prisma.minera.deleteMany({ where: { id: mineraId } });
+      await prisma.cargo.deleteMany({ where: { id: cargoId } });
       await prisma.trabajador.deleteMany({ where: { empresaId: { in: [empresaId, otraEmpresaId] } } });
       await prisma.empresa.deleteMany({ where: { id: { in: [empresaId, otraEmpresaId] } } });
       await prisma.documentoTipo.deleteMany({ where: { id: tipoId } });
@@ -252,6 +265,50 @@ suite('SCRUM-23 HTTP, RLS y PostgreSQL', () => {
     expect(loteRecuperado.cuerpo).toContain('Prueba cuota');
     expect(await prisma.notificacionVencimiento.findUnique({ where: { id: aviso.id } })).toMatchObject({ envioId: loteRecuperado.id });
     expect(await prisma.envioNotificacion.findUnique({ where: { id: loteOriginal.id } })).toMatchObject({ estado: 'FALLIDO', intentos: 0 });
+  });
+
+
+  it.each(['TRABAJADOR', 'RRHH'] as const)('niega escritura directa de contextos a %s', async rol => {
+    const actor = { rol, trabajadorId: rol === 'TRABAJADOR' ? trabajadorId : null, empresaId };
+    await expect(restringido.withRlsContext(actor, (tx: Prisma.TransactionClient) =>
+      tx.trabajadorEstadoContexto.create({ data: { trabajadorId: otroTrabajadorId, mineraId, cargoId } }),
+    )).rejects.toThrow(/row.level security/i);
+
+    const { count } = await restringido.withRlsContext(actor, (tx: Prisma.TransactionClient) =>
+      tx.trabajadorEstadoContexto.updateMany({ where: { trabajadorId, mineraId, cargoId }, data: { calculadoEn: hoy } }));
+    expect(count).toBe(0);
+  });
+
+  it('revierte el cambio de color y el aviso si el recálculo se interrumpe', async () => {
+    const fecha = new Date('2026-12-20T12:00:00Z');
+    const original = avisos.registrar.bind(avisos);
+    const control = jest.spyOn(avisos, 'registrar').mockImplementationOnce(async (...args) => {
+      await original(...args);
+      throw new Error('Interrupción de prueba');
+    });
+    try {
+      await expect(recalc.recalcularTrabajador(trabajadorId, fecha)).rejects.toThrow('Interrupción de prueba');
+    } finally {
+      control.mockRestore();
+    }
+
+    expect(await prisma.documento.findUnique({ where: { id: amarilla } })).toMatchObject({ estadoSemaforo: 'AMARILLO' });
+    expect(await prisma.notificacionVencimiento.count({ where: { documentoId: amarilla, estado: 'ROJO' } })).toBe(0);
+    expect(await prisma.trabajadorEstadoContexto.findFirst({ where: { trabajadorId, mineraId } })).toMatchObject({
+      calculadoEn: new Date('2026-12-06T06:00:00Z'),
+    });
+  });
+
+  it('actualiza en el diario color, aviso y contexto con el mismo rol de sistema', async () => {
+    const fecha = new Date('2026-12-20T12:00:00Z');
+    await expect(recalc.recalcularTodosLosTrabajadores(fecha)).resolves.toMatchObject({
+      exito: true, contextosCalculados: 2,
+    });
+    expect(await prisma.documento.findUnique({ where: { id: amarilla } })).toMatchObject({ estadoSemaforo: 'ROJO' });
+    expect(await prisma.notificacionVencimiento.count({ where: { documentoId: amarilla, estado: 'ROJO' } })).toBe(1);
+    expect(await prisma.trabajadorEstadoContexto.findFirst({ where: { trabajadorId, mineraId } })).toMatchObject({
+      calculadoEn: fecha, es100Porciento: false,
+    });
   });
 
 });

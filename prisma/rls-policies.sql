@@ -22,12 +22,21 @@ CREATE POLICY trabajador_aislamiento_propio ON trabajador
     OR id = current_setting('app.trabajador_id', true)
   );
 
-CREATE POLICY estado_contexto_aislamiento_trabajador ON trabajador_estado_contexto
-  FOR SELECT
-  USING (
-    current_setting('app.rol', true) IS DISTINCT FROM 'TRABAJADOR'
-    OR trabajador_id = current_setting('app.trabajador_id', true)
-  );
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT FROM pg_policies
+    WHERE schemaname = 'public' AND tablename = 'trabajador_estado_contexto'
+      AND policyname = 'estado_contexto_aislamiento_trabajador'
+  ) THEN
+    CREATE POLICY estado_contexto_aislamiento_trabajador ON public.trabajador_estado_contexto
+      FOR SELECT
+      USING (
+        current_setting('app.rol', true) IS DISTINCT FROM 'TRABAJADOR'
+        OR trabajador_id = current_setting('app.trabajador_id', true)
+      );
+  END IF;
+END $$;
 
 -- El usuario de conexión de la app NO debe ser superusuario de Postgres
 -- (los superusuarios ignoran RLS por defecto).

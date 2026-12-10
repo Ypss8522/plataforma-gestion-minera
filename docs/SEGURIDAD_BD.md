@@ -26,3 +26,11 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE O
 ## Escritura de trabajadores
 
 La migración de SCRUM-16 agrega políticas `INSERT` y `UPDATE` sobre `trabajador` para `RRHH` y `SUPER_ADMIN`. La API establece `app.rol` y el resto del contexto del JWT en cada transacción de CRUD e importación. La baja usa `UPDATE` y conserva los datos vinculados. En una instalación nueva también se debe aplicar el SQL de RLS indicado en la guía de instalación para habilitar las políticas. Consulta la [guía de carga](CARGA_TRABAJADORES.md).
+
+## Escritura del contexto de acreditación
+
+El recálculo de acreditación usa el contexto interno `SISTEMA_NOTIFICACIONES`. La migración de seguimiento de SCRUM-23 habilita RLS en `trabajador_estado_contexto`, conserva la política de lectura existente y permite INSERT y UPDATE únicamente a ese contexto interno. El script manual puede aplicar el resto de las políticas de lectura sin duplicar la política del contexto.
+
+El recálculo serializa el trabajo del mismo trabajador. El semáforo de sus documentos, los avisos y los contextos se escriben dentro de una transacción. El trigger de SCRUM-22 escribe el historial de acreditación en esa misma transacción. Una carga inicial conserva su propia transacción con el aviso correspondiente. Si el recálculo posterior falla, el error queda registrado sin datos personales y el diario puede volver a procesar al trabajador.
+
+SCRUM-28 incluye `documento`, `trabajador` y `trabajador_estado_contexto` en su cambio general de políticas de lectura y contexto. Al activar denegación por defecto debe conservar el acceso de `SISTEMA_NOTIFICACIONES` a los datos requeridos por el recálculo y las escrituras limitadas a ese contexto. [SCRUM-28](https://fabianandrealv852.atlassian.net/browse/SCRUM-28)
