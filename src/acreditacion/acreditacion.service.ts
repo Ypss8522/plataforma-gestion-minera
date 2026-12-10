@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { JwtPayload } from '../common/decorators/current-user.decorator';
 import { AvisosVencimientoService } from '../notificaciones/avisos-vencimiento.service';
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../common/storage/storage.service';
 import { CrearDocumentoDto } from './dto/crear-documento.dto';
@@ -13,6 +13,7 @@ const TAMANO_MAX_BYTES = 10 * 1024 * 1024;
 
 @Injectable()
 export class AcreditacionService {
+  private readonly logger = new Logger(AcreditacionService.name);
   constructor(
     private readonly prisma: PrismaService,
     private readonly storageService: StorageService,
@@ -71,7 +72,7 @@ export class AcreditacionService {
     try {
       await this.recalculoService.recalcularTrabajador(dto.trabajadorId);
     } catch {
-      // No bloquea la subida si el recálculo asíncrono tiene advertencia
+      this.logger.error('El documento se guardó, pero el recálculo de acreditación no pudo completarse.');
     }
 
     const signedUrl = await this.storageService.obtenerUrlFirmadaLectura(fileKey);

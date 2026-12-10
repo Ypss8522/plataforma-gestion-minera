@@ -37,3 +37,20 @@ Rama `feat/SCRUM-23-notificaciones-vencimiento`, creada desde el commit `4952151
 - El disparador usa hashes de longitud fija y comparación en tiempo constante. La prueba HTTP verifica 403 con secreto ausente, 202 con secreto autorizado y 429 al superar cinco solicitudes por minuto.
 - La guía detalla las políticas que SCRUM-28 debe preservar, el rol de migraciones y el tratamiento de datos enviados a Resend. Queda pendiente confirmar con el cliente la forma de identificar al trabajador en el resumen antes de usar datos reales.
 - La revisión aprobó lint, build y **283 pruebas en 28 suites** con PostgreSQL temporal. Cobertura global de líneas **87,31 %**.
+
+## Seguimiento del recálculo con RLS
+
+El PR #25 ya se integró. Este seguimiento parte de `origin/main` en `49aba09` y agrega `20261210090000_scrum_23_recalculo_contexto` como migración nueva. La migración de notificaciones original permanece en el historial.
+
+| Trabajo | Tablas y políticas |
+|---|---|
+| SCRUM-23 inicial | `notificacion_vencimiento` y `envio_notificacion` con RLS. `documento` con política de alta por el actor y actualización de semáforo por el contexto de sistema. |
+| Seguimiento de SCRUM-23 | `trabajador_estado_contexto` habilita RLS y recibe INSERT y UPDATE solo para `SISTEMA_NOTIFICACIONES`. La política de lectura manual se conserva y se instala si falta. El script manual evita duplicarla. |
+| SCRUM-22 | El trigger de `trabajador_estado_contexto` registra la evolución en `estado_contexto_historial` en la misma transacción. |
+| SCRUM-28 | Denegación sin contexto y alcance explícito para roles de usuario en `documento`, `trabajador` y `trabajador_estado_contexto`. Debe incluir el contexto de sistema para las lecturas del recálculo y preservar sus permisos de escritura. |
+
+Se reutiliza `SISTEMA_NOTIFICACIONES` porque el recálculo ya lo usa para cambiar el semáforo y registrar el aviso. El individual, el diario y los cambios de matriz usan el mismo recálculo transaccional por trabajador. El diario continúa con otros trabajadores si uno falla y reporta el job como fallido al terminar. El alta inicial conserva su transacción con el aviso inicial y registra un fallo genérico si el recálculo posterior falla. El archivo y su registro inicial pueden haber quedado guardados en ese caso.
+
+Se amplió la suite de PostgreSQL para verificar los cambios de semáforo y contexto, la denegación a RRHH y TRABAJADOR, y la reversión tras una falla simulada. CI activa el SQL de políticas de la base de pruebas antes de ejecutar la suite.
+
+**Verificación del seguimiento.** Pasaron lint, build y **291 pruebas en 29 suites** con PostgreSQL 16 temporal, con **87,84 % de cobertura de líneas**. El esquema desechable se creó con Prisma y se cargaron el DDL de políticas y el trigger para la prueba. La suite de notificaciones usa SET ROLE con un rol sin bypass. La suite de Gerencia verificó el historial de SCRUM-22. La prueba invoca el servicio de recálculo diario, sin un Redis externo. Quedan pendientes el CI del futuro PR y el despliegue de la migración.

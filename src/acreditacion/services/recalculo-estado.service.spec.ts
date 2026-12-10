@@ -11,10 +11,8 @@ describe('RecalculoEstadoService', () => {
   beforeEach(async () => {
     prisma = {
       withRlsContext: jest.fn((_actor, fn) => fn(prisma)),
-      documento: {
-        findMany: jest.fn(),
-        updateMany: jest.fn(),
-      },
+      $executeRaw: jest.fn(),
+      documento: { update: jest.fn() },
       trabajador: {
         findUnique: jest.fn(),
         findMany: jest.fn(),
@@ -42,12 +40,13 @@ describe('RecalculoEstadoService', () => {
     service = module.get<RecalculoEstadoService>(RecalculoEstadoService);
   });
 
-  describe('recalcularSemaforosDocumentos', () => {
+  describe('transiciones de semáforo', () => {
     it('actualiza el semáforo si el estado calculado difiere del almacenado', async () => {
       const fechaRef = new Date('2026-10-30T12:00:00Z');
       const ayer = new Date('2026-10-29T12:00:00Z');
 
-      prisma.documento.findMany.mockResolvedValue([
+      prisma.trabajador.findUnique.mockResolvedValue({
+        id: 'trab-1', estadosContexto: [], tags: [], empresa: { mineras: [] }, documentos: [
         {
           id: 'doc-1',
           documentoTipoId: 'dt-1',
@@ -55,14 +54,14 @@ describe('RecalculoEstadoService', () => {
           estadoSemaforo: EstadoSemaforo.VERDE, // Estaba verde pero ya venció
           documentoTipo: { ventanaAlertaDias: 30, requiereVencimiento: true },
         },
-      ]);
-      prisma.documento.updateMany.mockResolvedValue({ count: 1 });
+      ] });
+      prisma.cargo.findMany.mockResolvedValue([]);
 
-      const actualizados = await service.recalcularSemaforosDocumentos(fechaRef);
+      const resultado = await service.recalcularTrabajador('trab-1', fechaRef);
 
-      expect(actualizados).toBe(1);
-      expect(prisma.documento.updateMany).toHaveBeenCalledWith({
-        where: { id: 'doc-1', estadoSemaforo: EstadoSemaforo.VERDE },
+      expect(resultado?.documentosActualizados).toBe(1);
+      expect(prisma.documento.update).toHaveBeenCalledWith({
+        where: { id: 'doc-1' },
         data: { estadoSemaforo: EstadoSemaforo.ROJO },
       });
     });
@@ -71,7 +70,8 @@ describe('RecalculoEstadoService', () => {
       const fechaRef = new Date('2026-10-30T12:00:00Z');
       const en60dias = new Date('2026-12-29T12:00:00Z');
 
-      prisma.documento.findMany.mockResolvedValue([
+      prisma.trabajador.findUnique.mockResolvedValue({
+        id: 'trab-1', estadosContexto: [], tags: [], empresa: { mineras: [] }, documentos: [
         {
           id: 'doc-1',
           documentoTipoId: 'dt-1',
@@ -79,11 +79,12 @@ describe('RecalculoEstadoService', () => {
           estadoSemaforo: EstadoSemaforo.VERDE,
           documentoTipo: { ventanaAlertaDias: 30, requiereVencimiento: true },
         },
-      ]);
+      ] });
+      prisma.cargo.findMany.mockResolvedValue([]);
 
-      const actualizados = await service.recalcularSemaforosDocumentos(fechaRef);
-      expect(actualizados).toBe(0);
-      expect(prisma.documento.updateMany).not.toHaveBeenCalled();
+      const resultado = await service.recalcularTrabajador('trab-1', fechaRef);
+      expect(resultado?.documentosActualizados).toBe(0);
+      expect(prisma.documento.update).not.toHaveBeenCalled();
     });
   });
 
@@ -173,10 +174,10 @@ describe('RecalculoEstadoService', () => {
 
   describe('recalcularTodosLosTrabajadores', () => {
     it('itera por todos los trabajadores y reporta estadísticas completas', async () => {
-      prisma.documento.findMany.mockResolvedValue([]);
       prisma.trabajador.findMany.mockResolvedValue([{ id: 'trab-1' }, { id: 'trab-2' }]);
       jest.spyOn(service, 'recalcularTrabajador').mockResolvedValue({
         trabajadorId: 'trab-1',
+        documentosActualizados: 0,
         contextos: [{ mineraId: 'm1', cargoId: 'c1', porcentajeAvance: 100, es100Porciento: true, fechaAlcanzo100: null, documentosFaltantes: [] }],
       });
 
@@ -202,6 +203,7 @@ describe('RecalculoEstadoService', () => {
 
       jest.spyOn(service, 'recalcularTrabajador').mockResolvedValue({
         trabajadorId: 'trab-1',
+        documentosActualizados: 0,
         contextos: [],
       });
 
