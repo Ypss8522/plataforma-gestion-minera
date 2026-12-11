@@ -58,7 +58,9 @@ jobs:
         run: npm ci
 
       - name: Lint
-        run: npm run lint
+        run: |
+          npm run lint
+          npm run lint:mobile
 
       - name: Generar cliente Prisma
         run: npm run prisma:generate
@@ -83,6 +85,17 @@ jobs:
           SCRUM22_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
           SCRUM23_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
         run: npm test -- --runInBand
+
+  pwa-trabajador:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --prefix tests/mobile-web
+      - run: node tests/mobile-web/node_modules/playwright-core/cli.js install --with-deps chromium
+      - run: node --test tests/mobile-web/pwa.test.mjs
 
   recordatorio-rls:
     needs: ci

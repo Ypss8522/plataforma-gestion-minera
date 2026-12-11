@@ -33,7 +33,7 @@ services:
       - key: JWT_SECRET
         generateValue: true
       - key: CORS_ORIGINS
-        value: http://localhost:3001
+        sync: false
       - key: NODE_ENV
         value: production
       - key: STORAGE_ENDPOINT
@@ -54,3 +54,34 @@ services:
         sync: false
       - key: RESEND_FROM
         sync: false
+
+  - type: web
+    name: minera-trabajador
+    runtime: static
+    branch: main
+    buildCommand: node src/mobile-web/build.mjs
+    staticPublishPath: ./src/mobile-web/dist
+    envVars:
+      - key: MOBILE_API_BASE_URL
+        sync: false
+      - key: SKIP_INSTALL_DEPS
+        value: "true"
+    headers:
+      - path: /*
+        name: Content-Security-Policy
+        value: "frame-ancestors 'none'; object-src 'none'; base-uri 'none'"
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /sw.js
+        name: Cache-Control
+        value: no-cache
+      - path: /
+        name: Cache-Control
+        value: no-cache
+      - path: /sw.js
+        name: Content-Security-Policy
+        value: "default-src 'none'; connect-src 'self'; script-src 'self'"

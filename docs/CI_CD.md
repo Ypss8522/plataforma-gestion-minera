@@ -32,7 +32,7 @@ Comitea `prisma/migrations/` al repo — sin ella, `migrate deploy` en Render no
 ### 2. Crear los servicios en Render usando el Blueprint
 1. https://dashboard.render.com → **New +** → **Blueprint**.
 2. Conecta GitHub y selecciona el repo.
-3. El Blueprint declara `minera-redis` y `minera-backend`. PostgreSQL de staging está en Supabase.
+3. El Blueprint declara `minera-redis`, `minera-backend` y el sitio estático `minera-trabajador`. PostgreSQL de staging está en Supabase.
 4. Completa el entorno del backend. Render solicita los valores con `sync: false` al crear el Blueprint. Para un servicio existente, añádelos manualmente en **Environment** antes de desplegar. [Variables en Blueprints](https://render.com/docs/blueprint-spec#prompting-for-secret-values)
 
 ### Variables del despliegue
@@ -46,7 +46,8 @@ Comitea `prisma/migrations/` al repo — sin ella, `migrate deploy` en Render no
 | `REDIS_HOST`, `REDIS_PORT` | Render los toma del servicio Redis. Valores locales predeterminados: localhost y 6379. |
 | `REDIS_PASSWORD` | Opcional. Configurar en Environment si Redis exige autenticación. |
 | `JWT_SECRET` | Clave aleatoria generada por Render; conservar su valor entre despliegues. |
-| `CORS_ORIGINS` | Orígenes autorizados separados por coma sin espacios. Ajustar el Blueprint al dominio del frontend. |
+| `CORS_ORIGINS` | Orígenes autorizados separados por comas, sin espacios ni barra final. Se gestionan desde Environment de `minera-backend`. El Blueprint ya no los sobrescribe (`sync: false`). |
+| `MOBILE_API_BASE_URL` | Origen HTTPS del backend. Se configura desde Environment del sitio estático `minera-trabajador` antes de compilar. |
 | `STORAGE_ENDPOINT`, `STORAGE_BUCKET` | Endpoint S3 compatible y nombre del bucket R2. |
 | `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY` | Credenciales de almacenamiento configuradas en Environment. |
 | `STORAGE_SIGNED_URL_EXPIRY_SECONDS` | 300 segundos para los enlaces firmados. |
@@ -54,6 +55,13 @@ Comitea `prisma/migrations/` al repo — sin ella, `migrate deploy` en Render no
 | `NOTIFICACIONES_CRON_SECRET` | Secreto aleatorio de al menos 32 caracteres, compartido con el disparador externo. |
 | `RESEND_API_KEY`, `RESEND_FROM` | Clave de Resend y remitente del dominio verificado. Ambos se configuran manualmente en producción. |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | Solo para el seed manual. El seed exige una contraseña de al menos 12 caracteres; el despliegue ordinario no ejecuta el seed. |
+
+### Despliegue de la PWA
+
+1. Crea `minera-trabajador` como sitio estático desde el Blueprint. Render ejecuta `node src/mobile-web/build.mjs` y publica `src/mobile-web/dist`.
+2. En **Environment** del sitio estático, carga `MOBILE_API_BASE_URL` con el origen HTTPS del backend y recompila.
+3. En **Environment** del backend, conserva los orígenes existentes y añade a `CORS_ORIGINS` el origen HTTPS exacto de la PWA. Separa los valores por comas, sin espacios ni barra final. El Blueprint usa `sync: false` y ya no sobrescribe la lista.
+4. Despliega el backend con la lista actualizada y prueba el ingreso, los documentos y los avisos desde el sitio estático. [Guía de la PWA](PWA_TRABAJADOR.md#despliegue-en-render-y-cors)
 
 ### Arranque con migraciones
 

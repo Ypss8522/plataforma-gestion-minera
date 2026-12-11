@@ -11,6 +11,7 @@
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
+    "lint:mobile": "eslint --no-eslintrc --env es2022,browser,node,serviceworker --parser-options '{\"ecmaVersion\":2022,\"sourceType\":\"module\"}' --global __URLS__ --rule 'no-undef:error' --rule 'no-unused-vars:error' src/mobile-web/*.mjs src/mobile-web/sw.template.js src/mobile-web/public/*.mjs tests/mobile-web/*.mjs",
     "test": "jest",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
