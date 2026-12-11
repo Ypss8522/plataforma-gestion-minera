@@ -6,7 +6,13 @@ A las 07:00 de America/Lima se agrupan las alertas pendientes registradas hasta 
 
 ## Staging y producción
 
-Configura en el entorno del backend `NOTIFICACIONES_ACTIVAS_DESDE` (instante ISO 8601 con zona), `NOTIFICACIONES_CRON_SECRET` (secreto aleatorio de al menos 32 caracteres), `RESEND_API_KEY` (clave de envío) y `RESEND_FROM` (dirección del dominio remitente). Resend exige verificar un dominio o subdominio propio mediante SPF y DKIM para enviar a destinatarios arbitrarios. El remitente de pruebas permite enviar al correo asociado con la cuenta. El plan gratuito admite 100 correos al día en total. [Dominios de Resend](https://resend.com/docs/dashboard/domains/introduction) · [Plan gratuito](https://resend.com/pricing)
+En todos los entornos son obligatorias la fecha de activación y la clave del cron. En producción también son obligatorias las dos variables de Resend. El arranque reúne los nombres faltantes en un solo mensaje.
+
+Fuera de producción, si falta la clave de Resend o el remitente, el proceso registra la pausa una vez. La bandeja y el recálculo siguen activos. Los avisos nuevos esperan agrupación y los lotes existentes conservan su estado y número de intentos. Para habilitar correo, configura ambas variables y reinicia. Desde el siguiente ciclo se aplican los cortes y las reglas de caducidad habituales.
+
+Configura en el entorno de producción del backend `NOTIFICACIONES_ACTIVAS_DESDE` (instante ISO 8601 con zona), `NOTIFICACIONES_CRON_SECRET` (secreto aleatorio de al menos 32 caracteres), `RESEND_API_KEY` (clave de envío) y `RESEND_FROM` (dirección del dominio remitente). Resend exige verificar un dominio o subdominio propio mediante SPF y DKIM para enviar a destinatarios arbitrarios. El remitente de pruebas permite enviar al correo asociado con la cuenta. El plan gratuito admite 100 correos al día en total. [Dominios de Resend](https://resend.com/docs/dashboard/domains/introduction) · [Plan gratuito](https://resend.com/pricing)
+
+Para un Blueprint existente, introduce manualmente en Render las tres variables con `sync: false` antes de desplegar. El corte inicial visible en el Blueprint es `2026-12-10T00:00:00-05:00`; comprueba que coincide con la fecha de activación acordada para esa base antes de sincronizarlo. Cambiarlo altera qué transiciones históricas pueden generar aviso. [Variables y procedimiento de despliegue](CI_CD.md)
 
 Para despertar Render y ejecutar ambos procesos, programa un POST a `/api/v1/interno/notificaciones/ejecutar` con el secreto en la cabecera `X-Notificaciones-Secret`. Espera 202. Programa el disparador a las 07:00 de Lima y mantenlo periódico si quieres procesar reintentos mientras Render Free está suspendido. Producción requiere una instancia siempre activa o un cron externo. La base conserva los avisos y los envíos, incluso si se pierde la cola en Redis.
 

@@ -44,9 +44,12 @@ Abre **http://localhost:3001** y usa una cuenta `TRABAJADOR` activa y vinculada.
 
 ## Despliegue en Render y CORS
 
-El Blueprint declara el sitio estático `minera-trabajador`. Configura `MOBILE_API_BASE_URL` en ese sitio con el origen HTTPS del backend. Render ejecuta `node src/mobile-web/build.mjs` y publica `src/mobile-web/dist`. Cambiar la variable requiere recompilar el sitio.
+1. Crea el sitio estático `minera-trabajador` en Render mediante el Blueprint de `render.yaml`. El comando de compilación es `node src/mobile-web/build.mjs` y el directorio de publicación es `src/mobile-web/dist`.
+2. En **Environment** del sitio estático, configura `MOBILE_API_BASE_URL` con el origen HTTPS del backend. Guarda el cambio y recompila el sitio.
+3. En **Environment** de `minera-backend`, añade el origen HTTPS exacto que Render asigne a la PWA a los orígenes existentes de `CORS_ORIGINS`. Sepáralos por comas, sin espacios ni barra final. El Blueprint declara `CORS_ORIGINS` con `sync: false`, así que ya no sobrescribe ese valor.
+4. Despliega con la configuración actualizada y comprueba el ingreso, la consulta de documentos y el marcado de avisos desde la URL del sitio estático.
 
-En el servicio **minera-backend**, conserva los orígenes autorizados de `CORS_ORIGINS` y añade el origen HTTPS exacto que Render asigne a la PWA. Separa los valores con comas **sin espacios** y sin barra final. El Blueprint deja esta lista gestionable en el entorno. Para desarrollo añade el origen local que realmente abras (localhost y 127.0.0.1 son orígenes distintos). Verifica login, consulta y marcado de avisos tras aplicar la configuración. [Referencia de Blueprints de Render](https://render.com/docs/blueprint-spec)
+Para desarrollo, añade el origen local que abras. `localhost` y `127.0.0.1` son orígenes distintos. [Variables en Blueprints de Render](https://render.com/docs/blueprint-spec#prompting-for-secret-values)
 
 ## Contrato y privacidad
 

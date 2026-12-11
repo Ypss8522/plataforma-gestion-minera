@@ -52,3 +52,23 @@ Se usó Lighthouse 11.7.1 para ofrecer la puntuación PWA solicitada con una ver
 ## Impacto en otros equipos
 
 El panel SCRUM-25 mantiene su publicación y su sesión independientes. Acreditación y SCRUM-23 siguen siendo la fuente de estados y avisos. Despliegue debe configurar el origen público en ambos servicios y probar las peticiones desde el dominio final de la PWA. Esta revisión se ejecutó en local. La ejecución remota de GitHub Actions, el despliegue a Render y la aceptación con usuarios quedan pendientes.
+
+## Integración con el arranque de SCRUM-23
+
+Se integró `origin/main` en `548243c`, que incluye `f97840b`, mediante un commit de merge que conserva el historial de SCRUM-26.
+
+| Archivo en conflicto | Resolución |
+|---|---|
+| `render.yaml` | Se conservaron las migraciones antes del arranque, las cuatro variables de notificaciones y el corte de activación de `main`. Se dejó `CORS_ORIGINS` con `sync: false`. El sitio estático conserva sus cabeceras y `MOBILE_API_BASE_URL` con `sync: false`. |
+| `.github/workflows/ci.yml` | El trabajo `ci` conserva Redis, la compilación previa a la prueba HTTP de arranque y Jest. Se mantuvieron `lint:mobile` y el trabajo de navegador `pwa-trabajador`. |
+
+`.env.example` se incorporó tal como está en `origin/main`, verificado con su identificador de Git. Las dos guías de despliegue detallan la creación del sitio estático y la configuración de ambos orígenes desde el panel de Render.
+
+| Verificación tras el merge | Resultado local |
+|---|---|
+| `npm run lint` | Correcto. |
+| `npm run lint:mobile` | Correcto. |
+| `npm run build` | Correcto. Generó `dist/main.js`. La lista de archivos de TypeScript y la salida de Nest excluyeron `src/mobile-web` y `tests/mobile-web`. |
+| `npm test -- --runInBand` | 296 pruebas aprobadas en 30 suites con PostgreSQL 16 temporal, migraciones y políticas RLS. La lista de Jest excluyó ambas carpetas de la PWA. |
+| `node scripts/probar-arranque.mjs` | HTTP 200 en desarrollo y producción con PostgreSQL y Redis temporales. El script recibió una plantilla sintética en memoria para respetar la restricción sobre archivos `.env*`. El workflow conserva el comando de `main`. |
+| `node --test tests/mobile-web/pwa.test.mjs` | 8 de 8 pruebas aprobadas con Chrome local. |

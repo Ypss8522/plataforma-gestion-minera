@@ -13,7 +13,7 @@ services:
     branch: main
     autoDeploy: true
     buildCommand: npm install --include=dev && npm run prisma:generate && npm run build
-    startCommand: npm run start:prod
+    startCommand: npm run prisma:migrate:deploy && npm run start:prod
     healthCheckPath: /api/v1/health
     envVars:
       - key: DATABASE_URL
@@ -46,6 +46,14 @@ services:
         value: minera-documentos
       - key: STORAGE_SIGNED_URL_EXPIRY_SECONDS
         value: "300"
+      - key: NOTIFICACIONES_ACTIVAS_DESDE
+        value: "2026-12-10T00:00:00-05:00"
+      - key: NOTIFICACIONES_CRON_SECRET
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM
+        sync: false
 
   - type: web
     name: minera-trabajador

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 export const CONTEXTO_NOTIFICACIONES = { rol: 'SISTEMA_NOTIFICACIONES' };
@@ -10,22 +10,16 @@ export class NotificacionesConfig {
   readonly cronSecret: string;
   readonly resendApiKey: string;
   readonly remitente: string;
+  readonly envioHabilitado: boolean;
 
-  constructor(private readonly config: ConfigService) {
-    const inicio = this.requireEnv('NOTIFICACIONES_ACTIVAS_DESDE');
-    this.activaDesde = new Date(inicio);
-    if (!/(Z|[+-]\d{2}:\d{2})$/.test(inicio) || !Number.isFinite(this.activaDesde.getTime())) {
-      throw new Error('NOTIFICACIONES_ACTIVAS_DESDE debe indicar un instante ISO 8601 con zona.');
+  constructor(config: ConfigService) {
+    this.activaDesde = new Date(config.getOrThrow<string>('NOTIFICACIONES_ACTIVAS_DESDE').trim());
+    this.cronSecret = config.getOrThrow<string>('NOTIFICACIONES_CRON_SECRET').trim();
+    this.resendApiKey = config.get<string>('RESEND_API_KEY')?.trim() ?? '';
+    this.remitente = config.get<string>('RESEND_FROM')?.trim() ?? '';
+    this.envioHabilitado = Boolean(this.resendApiKey && this.remitente);
+    if (!this.envioHabilitado) {
+      new Logger(NotificacionesConfig.name).warn('Envío de correo deshabilitado. Los lotes quedan pendientes.');
     }
-    this.cronSecret = this.requireEnv('NOTIFICACIONES_CRON_SECRET');
-    if (this.cronSecret.length < 32) throw new Error('NOTIFICACIONES_CRON_SECRET requiere al menos 32 caracteres.');
-    this.resendApiKey = this.requireEnv('RESEND_API_KEY');
-    this.remitente = this.requireEnv('RESEND_FROM');
-  }
-
-  private requireEnv(clave: string): string {
-    const valor = this.config.get<string>(clave)?.trim();
-    if (!valor) throw new Error(`Falta la variable de entorno ${clave}.`);
-    return valor;
   }
 }
