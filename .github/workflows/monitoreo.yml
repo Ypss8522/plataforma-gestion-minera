@@ -1,0 +1,24 @@
+name: Monitoreo de producción
+
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  disponibilidad:
+    if: github.event_name == 'workflow_dispatch' || vars.MONITOR_BACKEND_URL != '' || vars.MONITOR_PWA_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      MONITOR_BACKEND_URL: ${{ vars.MONITOR_BACKEND_URL }}
+      MONITOR_PWA_URL: ${{ vars.MONITOR_PWA_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/verificar-produccion.mjs

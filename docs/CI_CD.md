@@ -1,5 +1,7 @@
 # CI/CD — Guía de configuración (Render)
 
+Consulta la [guía de producción](PRODUCCION.md) para seleccionar planes, configurar el monitoreo y realizar los ensayos de recuperación y aceptación.
+
 ## Resumen del flujo
 
 ```
