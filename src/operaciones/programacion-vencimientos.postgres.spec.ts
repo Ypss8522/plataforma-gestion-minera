@@ -33,6 +33,7 @@ suite('SCRUM-19 en PostgreSQL', () => {
     await prisma.$transaction(async tx => {
       await tx.empresa.create({ data: { id: empresaId, razonSocial: 'Empresa de prueba', ruc: empresaId } });
       await tx.minera.create({ data: { id: mineraId, nombre: `Minera de prueba ${mineraId}` } });
+      await tx.empresaMinera.create({ data: { empresaId, mineraId } });
       await tx.cargo.create({ data: { id: cargoId, nombre: `Cargo de prueba ${cargoId}` } });
       await tx.trabajador.createMany({ data: trabajadoresIds.map((id, indice) => ({
         id, empresaId, nombres: 'Ana', apellidos: 'Prueba',
@@ -49,7 +50,7 @@ suite('SCRUM-19 en PostgreSQL', () => {
         trabajadorId: id, mineraId, cargoId, es100Porciento: true,
       })) });
       await tx.frenteTrabajo.create({ data: {
-        id: frenteTrabajoId, mineraId, nombre: 'Frente de prueba', fechaInicio: new Date('2026-12-05'), fechaFin: new Date('2026-12-10'),
+        id: frenteTrabajoId, mineraId, empresaId, nombre: 'Frente de prueba', fechaInicio: new Date('2026-12-05'), fechaFin: new Date('2026-12-10'),
       } });
     });
   });
@@ -66,6 +67,7 @@ suite('SCRUM-19 en PostgreSQL', () => {
         await tx.documentoTipo.deleteMany({ where: { id: documentoTipoId } });
         await tx.trabajador.deleteMany({ where: { id: { in: trabajadoresIds } } });
         await tx.cargo.deleteMany({ where: { id: cargoId } });
+        await tx.empresaMinera.deleteMany({ where: { mineraId } });
         await tx.minera.deleteMany({ where: { id: mineraId } });
         await tx.empresa.deleteMany({ where: { id: empresaId } });
       });

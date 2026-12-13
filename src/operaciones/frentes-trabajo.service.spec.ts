@@ -7,7 +7,7 @@ import { CrearFrenteTrabajoDto } from './dto/crear-frente-trabajo.dto';
 import { ActualizarFrenteTrabajoDto } from './dto/actualizar-frente-trabajo.dto';
 import { ActualizarMiembroDto } from './dto/actualizar-miembro.dto';
 
-const actorRls = { usuarioId: 'u-rls', email: 'rrhh@example.test', rol: 'RRHH', empresaId: null, trabajadorId: null };
+const actorRls = { usuarioId: 'u-rls', email: 'rrhh@example.test', rol: 'OPERACIONES', empresaId: 'empresa-1', trabajadorId: null };
 
 describe('OperacionesService - Frentes de Trabajo y Miembros (SCRUM-18)', () => {
   let service: OperacionesService;
@@ -39,6 +39,7 @@ describe('OperacionesService - Frentes de Trabajo y Miembros (SCRUM-18)', () => 
   beforeEach(() => {
     prismaMock = {
       withRlsContext: jest.fn((_actor, ejecutar) => ejecutar(prismaMock)),
+      empresaMinera: { findMany: jest.fn().mockResolvedValue([{ empresaId: actorRls.empresaId }]) },
       minera: {
         findUnique: jest.fn().mockResolvedValue(mockMinera),
       },
@@ -81,7 +82,7 @@ describe('OperacionesService - Frentes de Trabajo y Miembros (SCRUM-18)', () => 
 
       prismaMock.frenteTrabajo.create.mockResolvedValue(creadoMock);
 
-      const res = await service.crearFrenteTrabajo(dto);
+      const res = await service.crearFrenteTrabajo(dto, actorRls);
 
       expect(prismaMock.minera.findUnique).toHaveBeenCalledWith({ where: { id: mineraId } });
       expect(prismaMock.frenteTrabajo.create).toHaveBeenCalled();
@@ -97,7 +98,7 @@ describe('OperacionesService - Frentes de Trabajo y Miembros (SCRUM-18)', () => 
         fechaInicio: '2026-07-01T00:00:00.000Z',
       };
 
-      await expect(service.crearFrenteTrabajo(dto)).rejects.toThrow(NotFoundException);
+      await expect(service.crearFrenteTrabajo(dto, actorRls)).rejects.toThrow(NotFoundException);
     });
 
     it('crearFrenteTrabajo lanza ConflictException si fechaFin es menor a fechaInicio', async () => {
@@ -108,7 +109,7 @@ describe('OperacionesService - Frentes de Trabajo y Miembros (SCRUM-18)', () => 
         fechaFin: '2026-07-01T00:00:00.000Z',
       };
 
-      await expect(service.crearFrenteTrabajo(dto)).rejects.toThrow(ConflictException);
+      await expect(service.crearFrenteTrabajo(dto, actorRls)).rejects.toThrow(ConflictException);
     });
 
     it('listarFrentesTrabajo retorna lista filtrando por estado o mineraId', async () => {
@@ -117,7 +118,7 @@ describe('OperacionesService - Frentes de Trabajo y Miembros (SCRUM-18)', () => 
       const res = await service.listarFrentesTrabajo({
         mineraId,
         estado: EstadoFrenteTrabajo.ACTIVO,
-      });
+      }, actorRls);
 
       expect(prismaMock.frenteTrabajo.findMany).toHaveBeenCalledWith({
         where: {
@@ -163,7 +164,7 @@ describe('OperacionesService - Frentes de Trabajo y Miembros (SCRUM-18)', () => 
         estado: EstadoFrenteTrabajo.CERRADO,
       };
 
-      const res = await service.actualizarFrenteTrabajo(frenteId, dto);
+      const res = await service.actualizarFrenteTrabajo(frenteId, dto, actorRls);
       expect(res.estado).toBe(EstadoFrenteTrabajo.CERRADO);
       expect(prismaMock.frenteTrabajo.update).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -176,7 +177,7 @@ describe('OperacionesService - Frentes de Trabajo y Miembros (SCRUM-18)', () => 
     it('eliminarFrenteTrabajo lanza ConflictException si tiene miembros asignados', async () => {
       prismaMock.frenteTrabajo.findUnique.mockResolvedValue(mockFrente); // _count.miembros = 2
 
-      await expect(service.eliminarFrenteTrabajo(frenteId)).rejects.toThrow(ConflictException);
+      await expect(service.eliminarFrenteTrabajo(frenteId, actorRls)).rejects.toThrow(ConflictException);
       expect(prismaMock.frenteTrabajo.delete).not.toHaveBeenCalled();
     });
 
@@ -187,7 +188,7 @@ describe('OperacionesService - Frentes de Trabajo y Miembros (SCRUM-18)', () => 
       });
       prismaMock.frenteTrabajo.delete.mockResolvedValue(mockFrente);
 
-      const res = await service.eliminarFrenteTrabajo(frenteId);
+      const res = await service.eliminarFrenteTrabajo(frenteId, actorRls);
       expect(res.success).toBe(true);
       expect(prismaMock.frenteTrabajo.delete).toHaveBeenCalledWith({ where: { id: frenteId } });
     });
@@ -262,7 +263,7 @@ describe('OperacionesService - Frentes de Trabajo y Miembros (SCRUM-18)', () => 
       prismaMock.frenteTrabajoMiembro.findFirst.mockResolvedValue({ id: miembroId1, frenteTrabajoId: frenteId });
       prismaMock.frenteTrabajoMiembro.delete.mockResolvedValue({ id: miembroId1 });
 
-      const res = await service.removerMiembroFrente(frenteId, miembroId1);
+      const res = await service.removerMiembroFrente(frenteId, miembroId1, actorRls);
       expect(res.success).toBe(true);
       expect(prismaMock.frenteTrabajoMiembro.delete).toHaveBeenCalledWith({ where: { id: miembroId1 } });
     });

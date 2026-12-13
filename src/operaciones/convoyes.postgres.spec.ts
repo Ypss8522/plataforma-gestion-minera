@@ -74,6 +74,7 @@ suite('Convoyes por HTTP con PostgreSQL y JWT', () => {
     ruta = (await app.getUrl()) + '/api/v1/convoyes';
     await prisma.empresa.create({ data: { id: empresaId, ruc: empresaId, razonSocial: 'Prueba' } });
     await prisma.minera.create({ data: { id: mineraId, nombre: mineraId } });
+    await prisma.empresaMinera.create({ data: { empresaId, mineraId } });
     await prisma.cargo.create({ data: { id: cargoId, nombre: cargoId } });
     await prisma.documentoTipo.create({ data: { id: tipoId, nombre: 'Licencia', categoria: 'LICENCIA' } });
     await prisma.matrizRequisito.create({ data: { mineraId, cargoId, documentoTipoId: tipoId, vigenteDesde: fecha(-100) } });
@@ -93,6 +94,7 @@ suite('Convoyes por HTTP con PostgreSQL y JWT', () => {
         prisma.matrizRequisito.deleteMany({ where: { mineraId } }),
         prisma.documentoTipo.deleteMany({ where: { id: tipoId } }),
         prisma.cargo.deleteMany({ where: { id: cargoId } }),
+        prisma.empresaMinera.deleteMany({ where: { mineraId } }),
         prisma.minera.deleteMany({ where: { id: mineraId } }),
         prisma.empresa.deleteMany({ where: { id: empresaId } }),
       ]);

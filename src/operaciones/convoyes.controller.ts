@@ -1,11 +1,15 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
-import { IsString, IsUUID, Matches } from 'class-validator';
+import { IsOptional, IsString, IsUUID, Matches } from 'class-validator';
 import { CurrentUser, JwtPayload } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { ConvoyesService } from './convoyes.service';
 
 class CrearConvoyDto {
+  @IsOptional()
+  @IsUUID()
+  empresaId?: string;
+
   @IsString()
   @Matches(/\S/)
   codigo: string;
@@ -27,7 +31,7 @@ export class ConvoyesController {
 
   @Post()
   crear(@Body() datos: CrearConvoyDto, @CurrentUser() actor: JwtPayload) {
-    return this.convoyes.crear(datos.codigo.trim(), datos.mineraId, actor);
+    return this.convoyes.crear(datos.codigo.trim(), datos.mineraId, actor, datos.empresaId);
   }
 
   @Get()

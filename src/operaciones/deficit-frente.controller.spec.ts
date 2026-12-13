@@ -134,23 +134,23 @@ describe('OperacionesController - Requerimientos y Reporte de Déficit (SCRUM-20
       service.obtenerReporteDeficitFrente.mockResolvedValue({ frenteTrabajoId: 'f-1' });
       service.obtenerReporteDeficitFrentes.mockResolvedValue({ frentes: [] });
 
-      await controller.listarRequerimientosFrente('f-1');
-      expect(service.listarRequerimientosFrente).toHaveBeenCalledWith('f-1');
+      await controller.listarRequerimientosFrente('f-1', actorRls);
+      expect(service.listarRequerimientosFrente).toHaveBeenCalledWith('f-1', actorRls);
 
       const crearDto: CrearRequerimientoFrenteDto = {
         rolEnFrente: RolEnFrente.LIDER,
         cantidadRequerida: 1,
       };
-      await controller.crearRequerimientoFrente('f-1', crearDto);
-      expect(service.crearRequerimientoFrente).toHaveBeenCalledWith('f-1', crearDto);
+      await controller.crearRequerimientoFrente('f-1', crearDto, actorRls);
+      expect(service.crearRequerimientoFrente).toHaveBeenCalledWith('f-1', crearDto, actorRls);
 
-      await controller.actualizarRequerimientoFrente('f-1', 'req-1', { cantidadRequerida: 4 });
+      await controller.actualizarRequerimientoFrente('f-1', 'req-1', { cantidadRequerida: 4 }, actorRls);
       expect(service.actualizarRequerimientoFrente).toHaveBeenCalledWith('f-1', 'req-1', {
         cantidadRequerida: 4,
-      });
+      }, actorRls);
 
-      await controller.eliminarRequerimientoFrente('f-1', 'req-1');
-      expect(service.eliminarRequerimientoFrente).toHaveBeenCalledWith('f-1', 'req-1');
+      await controller.eliminarRequerimientoFrente('f-1', 'req-1', actorRls);
+      expect(service.eliminarRequerimientoFrente).toHaveBeenCalledWith('f-1', 'req-1', actorRls);
 
       await controller.obtenerReporteDeficitFrente('f-1', { soloAl100: true }, actorRls);
       expect(service.obtenerReporteDeficitFrente).toHaveBeenCalledWith('f-1', { soloAl100: true }, actorRls);

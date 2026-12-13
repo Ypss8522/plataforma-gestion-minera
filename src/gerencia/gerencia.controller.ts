@@ -1,6 +1,6 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { RolUsuario } from '@prisma/client';
-import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { CurrentUser, JwtPayload } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { GerenciaService } from './gerencia.service';
@@ -13,12 +13,12 @@ export class GerenciaController {
   constructor(private readonly gerenciaService: GerenciaService) {}
 
   @Get('personal-100-porciento')
-  personal100(@Query() filtros: ReportesQueryDto, @CurrentUser('rol') rol: RolUsuario) {
-    return this.gerenciaService.reportePersonal100(filtros, rol);
+  personal100(@Query() filtros: ReportesQueryDto, @CurrentUser() actor: JwtPayload) {
+    return this.gerenciaService.reportePersonal100(filtros, actor);
   }
 
   @Get('lead-time-habilitacion')
-  leadTime(@Query() filtros: ReportesQueryDto, @CurrentUser('rol') rol: RolUsuario) {
-    return this.gerenciaService.reporteLeadTime(filtros, rol);
+  leadTime(@Query() filtros: ReportesQueryDto, @CurrentUser() actor: JwtPayload) {
+    return this.gerenciaService.reporteLeadTime(filtros, actor);
   }
 }

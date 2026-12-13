@@ -69,7 +69,7 @@ suite('SCRUM-28 RLS con un rol PostgreSQL NOBYPASSRLS', () => {
   });
 
   it.each(['', 'ROL_DESCONOCIDO', 'TRABAJADOR'])('deniega el contexto %j si carece de identidad permitida', async (rol) => {
-    await expect(runtime.withRlsContext({ rol }, leer)).resolves.toEqual([[], [], []]);
+    await expect(runtime.withRlsContext({ rol, empresaId }, leer)).resolves.toEqual([[], [], []]);
   });
 
   it('limita al trabajador a sus propias filas en cada tabla y aísla la siguiente transacción', async () => {
@@ -85,7 +85,7 @@ suite('SCRUM-28 RLS con un rol PostgreSQL NOBYPASSRLS', () => {
     'permite leer los registros de prueba con el rol explícito %s',
     async (rol) => {
       const ids = [...trabajadorIds].sort();
-      await expect(runtime.withRlsContext({ rol }, leer)).resolves.toEqual([ids, ids, ids]);
+      await expect(runtime.withRlsContext({ rol, empresaId }, leer)).resolves.toEqual([ids, ids, ids]);
     },
   );
 });

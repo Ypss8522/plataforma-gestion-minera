@@ -2,16 +2,19 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { Prisma } from '@prisma/client';
 import { JwtPayload } from '../common/decorators/current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
+import { resolverEmpresaProgramacion, validarMiembroDeEmpresa } from './ambito-programacion';
 import { VencimientosProgramacionService } from './vencimientos-programacion.service';
 
 @Injectable()
 export class ConvoyesService {
   constructor(private readonly prisma: PrismaService, private readonly vencimientos: VencimientosProgramacionService) {}
 
-  async crear(codigo: string, mineraId: string, actor: JwtPayload) {
+  async crear(codigo: string, mineraId: string, actor: JwtPayload, empresaSolicitada?: string) {
     try {
-      return await this.prisma.withRlsContext(actor, (tx: Prisma.TransactionClient) =>
-        tx.convoy.create({ data: { codigo, mineraId } }));
+      return await this.prisma.withRlsContext(actor, async (tx) => {
+        const empresaId = await resolverEmpresaProgramacion(tx, actor, mineraId, empresaSolicitada);
+        return tx.convoy.create({ data: { codigo, mineraId, empresaId } });
+      });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError) {
         if (error.code === 'P2002') throw new ConflictException('El código de convoy ya existe.');
@@ -39,10 +42,11 @@ export class ConvoyesService {
   agregar(convoyId: string, trabajadorId: string, actor: JwtPayload) {
     return this.prisma.withRlsContext(actor, async (tx: Prisma.TransactionClient) => {
       // Serializa las altas del convoy porque el esquema carece de UNIQUE(convoy_id, trabajador_id).
-      const [convoy] = await tx.$queryRaw<{ minera_id: string }[]>`
-        SELECT minera_id FROM convoy WHERE id = ${convoyId} FOR UPDATE
+      const [convoy] = await tx.$queryRaw<{ minera_id: string; empresa_id: string | null }[]>`
+        SELECT minera_id, empresa_id FROM convoy WHERE id = ${convoyId} FOR UPDATE
       `;
       if (!convoy) throw new NotFoundException('Convoy no encontrado.');
+      await validarMiembroDeEmpresa(tx, trabajadorId, convoy.empresa_id, convoy.minera_id);
       const existente = await tx.convoyMiembro.findFirst({ where: { convoyId, trabajadorId }, select: { id: true } });
       if (existente) throw new ConflictException('El trabajador ya pertenece al convoy.');
 

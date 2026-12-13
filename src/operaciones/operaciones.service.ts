@@ -23,6 +23,7 @@ import {
 } from './utils/deficit-frente.util';
 import { JwtPayload } from '../common/decorators/current-user.decorator';
 import { Prisma, RolEnFrente, RolUsuario } from '@prisma/client';
+import { resolverEmpresaProgramacion, validarMiembroDeEmpresa, verificarMineraActiva } from './ambito-programacion';
 import { VencimientosProgramacionService } from './vencimientos-programacion.service';
 
 const ROLES_OVERRIDE: readonly string[] = [RolUsuario.OPERACIONES, RolUsuario.GERENCIA, RolUsuario.SUPER_ADMIN];
@@ -38,66 +39,72 @@ export class OperacionesService {
   // FRENTES DE TRABAJO (CRUD)
   // ----------------------------------------------------
 
-  async crearFrenteTrabajo(dto: CrearFrenteTrabajoDto) {
-    const minera = await this.prisma.minera.findUnique({
-      where: { id: dto.mineraId },
-    });
-    if (!minera) {
-      throw new NotFoundException({
-        error: { code: 'MINERA_NO_ENCONTRADA', message: 'La empresa minera especificada no existe.' },
+  async crearFrenteTrabajo(dto: CrearFrenteTrabajoDto, actor: JwtPayload) {
+    return this.prisma.withRlsContext(actor, async (tx) => {
+      const minera = await tx.minera.findUnique({
+        where: { id: dto.mineraId },
       });
-    }
+      if (!minera) {
+        throw new NotFoundException({
+          error: { code: 'MINERA_NO_ENCONTRADA', message: 'La empresa minera especificada no existe.' },
+        });
+      }
 
-    if (dto.fechaFin && new Date(dto.fechaFin) < new Date(dto.fechaInicio)) {
-      throw new ConflictException({
-        error: {
-          code: 'FECHA_FIN_INVALIDA',
-          message: 'La fecha de fin no puede ser anterior a la fecha de inicio.',
+      if (dto.fechaFin && new Date(dto.fechaFin) < new Date(dto.fechaInicio)) {
+        throw new ConflictException({
+          error: {
+            code: 'FECHA_FIN_INVALIDA',
+            message: 'La fecha de fin no puede ser anterior a la fecha de inicio.',
+          },
+        });
+      }
+
+      const empresaId = await resolverEmpresaProgramacion(tx, actor, dto.mineraId, dto.empresaId);
+      return tx.frenteTrabajo.create({
+        data: {
+          empresaId,
+          mineraId: dto.mineraId,
+          nombre: dto.nombre,
+          fechaInicio: new Date(dto.fechaInicio),
+          fechaFin: dto.fechaFin ? new Date(dto.fechaFin) : null,
+          estado: dto.estado ?? 'PLANIFICADO',
+        },
+        include: {
+          minera: { select: { id: true, nombre: true } },
+          _count: { select: { miembros: true } },
         },
       });
-    }
-
-    return this.prisma.frenteTrabajo.create({
-      data: {
-        mineraId: dto.mineraId,
-        nombre: dto.nombre,
-        fechaInicio: new Date(dto.fechaInicio),
-        fechaFin: dto.fechaFin ? new Date(dto.fechaFin) : null,
-        estado: dto.estado ?? 'PLANIFICADO',
-      },
-      include: {
-        minera: { select: { id: true, nombre: true } },
-        _count: { select: { miembros: true } },
-      },
     });
   }
 
-  async listarFrentesTrabajo(filtros?: FiltrarFrentesDto) {
-    const where: any = {};
+  async listarFrentesTrabajo(filtros: FiltrarFrentesDto | undefined, actor: JwtPayload) {
+    return this.prisma.withRlsContext(actor, async (tx) => {
+      const where: any = {};
 
-    if (filtros?.mineraId) {
-      where.mineraId = filtros.mineraId;
-    }
-    if (filtros?.estado) {
-      where.estado = filtros.estado;
-    }
-    if (filtros?.desde || filtros?.hasta) {
-      where.fechaInicio = {};
-      if (filtros.desde) {
-        where.fechaInicio.gte = new Date(filtros.desde);
+      if (filtros?.mineraId) {
+        where.mineraId = filtros.mineraId;
       }
-      if (filtros.hasta) {
-        where.fechaInicio.lte = new Date(filtros.hasta);
+      if (filtros?.estado) {
+        where.estado = filtros.estado;
       }
-    }
+      if (filtros?.desde || filtros?.hasta) {
+        where.fechaInicio = {};
+        if (filtros.desde) {
+          where.fechaInicio.gte = new Date(filtros.desde);
+        }
+        if (filtros.hasta) {
+          where.fechaInicio.lte = new Date(filtros.hasta);
+        }
+      }
 
-    return this.prisma.frenteTrabajo.findMany({
-      where,
-      orderBy: { fechaInicio: 'desc' },
-      include: {
-        minera: { select: { id: true, nombre: true } },
-        _count: { select: { miembros: true } },
-      },
+      return tx.frenteTrabajo.findMany({
+        where,
+        orderBy: { fechaInicio: 'desc' },
+        include: {
+          minera: { select: { id: true, nombre: true } },
+          _count: { select: { miembros: true } },
+        },
+      });
     });
   }
 
@@ -139,65 +146,73 @@ export class OperacionesService {
     });
   }
 
-  async actualizarFrenteTrabajo(id: string, dto: ActualizarFrenteTrabajoDto) {
-    const frente = await this.prisma.frenteTrabajo.findUnique({ where: { id } });
-    if (!frente) {
-      throw new NotFoundException({
-        error: { code: 'FRENTE_NO_ENCONTRADO', message: 'El frente de trabajo no existe.' },
-      });
-    }
+  async actualizarFrenteTrabajo(id: string, dto: ActualizarFrenteTrabajoDto, actor: JwtPayload) {
+    return this.prisma.withRlsContext(actor, async (tx) => {
+      const frente = await tx.frenteTrabajo.findUnique({ where: { id } });
+      if (!frente) {
+        throw new NotFoundException({
+          error: { code: 'FRENTE_NO_ENCONTRADO', message: 'El frente de trabajo no existe.' },
+        });
+      }
 
-    const nuevaFechaInicio = dto.fechaInicio ? new Date(dto.fechaInicio) : frente.fechaInicio;
-    const nuevaFechaFin = dto.fechaFin !== undefined ? (dto.fechaFin ? new Date(dto.fechaFin) : null) : frente.fechaFin;
+      if ((dto.estado ?? frente.estado) !== 'CERRADO' && frente.empresaId) {
+        await verificarMineraActiva(tx, frente.empresaId, frente.mineraId);
+      }
 
-    if (nuevaFechaFin && nuevaFechaFin < nuevaFechaInicio) {
-      throw new ConflictException({
-        error: {
-          code: 'FECHA_FIN_INVALIDA',
-          message: 'La fecha de fin no puede ser anterior a la fecha de inicio.',
+      const nuevaFechaInicio = dto.fechaInicio ? new Date(dto.fechaInicio) : frente.fechaInicio;
+      const nuevaFechaFin = dto.fechaFin !== undefined ? (dto.fechaFin ? new Date(dto.fechaFin) : null) : frente.fechaFin;
+
+      if (nuevaFechaFin && nuevaFechaFin < nuevaFechaInicio) {
+        throw new ConflictException({
+          error: {
+            code: 'FECHA_FIN_INVALIDA',
+            message: 'La fecha de fin no puede ser anterior a la fecha de inicio.',
+          },
+        });
+      }
+
+      const data: any = {};
+      if (dto.nombre !== undefined) data.nombre = dto.nombre;
+      if (dto.fechaInicio !== undefined) data.fechaInicio = new Date(dto.fechaInicio);
+      if (dto.fechaFin !== undefined) data.fechaFin = dto.fechaFin ? new Date(dto.fechaFin) : null;
+      if (dto.estado !== undefined) data.estado = dto.estado;
+
+      return tx.frenteTrabajo.update({
+        where: { id },
+        data,
+        include: {
+          minera: { select: { id: true, nombre: true } },
+          _count: { select: { miembros: true } },
         },
       });
-    }
-
-    const data: any = {};
-    if (dto.nombre !== undefined) data.nombre = dto.nombre;
-    if (dto.fechaInicio !== undefined) data.fechaInicio = new Date(dto.fechaInicio);
-    if (dto.fechaFin !== undefined) data.fechaFin = dto.fechaFin ? new Date(dto.fechaFin) : null;
-    if (dto.estado !== undefined) data.estado = dto.estado;
-
-    return this.prisma.frenteTrabajo.update({
-      where: { id },
-      data,
-      include: {
-        minera: { select: { id: true, nombre: true } },
-        _count: { select: { miembros: true } },
-      },
     });
   }
 
-  async eliminarFrenteTrabajo(id: string) {
-    const frente = await this.prisma.frenteTrabajo.findUnique({
-      where: { id },
-      include: { _count: { select: { miembros: true } } },
+  async eliminarFrenteTrabajo(id: string, actor: JwtPayload) {
+    return this.prisma.withRlsContext(actor, async (tx) => {
+      const frente = await tx.frenteTrabajo.findUnique({
+        where: { id },
+        include: { _count: { select: { miembros: true } } },
+      });
+
+      if (!frente) {
+        throw new NotFoundException({
+          error: { code: 'FRENTE_NO_ENCONTRADO', message: 'El frente de trabajo no existe.' },
+        });
+      }
+
+      if (frente._count.miembros > 0) {
+        throw new ConflictException({
+          error: {
+            code: 'FRENTE_CON_MIEMBROS',
+            message: 'No se puede eliminar un frente de trabajo con miembros asignados. Elimine o reasigne los miembros primero.',
+          },
+        });
+      }
+
+      await tx.frenteTrabajo.delete({ where: { id } });
+      return { success: true, message: 'Frente de trabajo eliminado correctamente.' };
     });
-
-    if (!frente) {
-      throw new NotFoundException({
-        error: { code: 'FRENTE_NO_ENCONTRADO', message: 'El frente de trabajo no existe.' },
-      });
-    }
-
-    if (frente._count.miembros > 0) {
-      throw new ConflictException({
-        error: {
-          code: 'FRENTE_CON_MIEMBROS',
-          message: 'No se puede eliminar un frente de trabajo con miembros asignados. Elimine o reasigne los miembros primero.',
-        },
-      });
-    }
-
-    await this.prisma.frenteTrabajo.delete({ where: { id } });
-    return { success: true, message: 'Frente de trabajo eliminado correctamente.' };
   }
 
   // ----------------------------------------------------
@@ -287,19 +302,21 @@ export class OperacionesService {
     });
   }
 
-  async removerMiembroFrente(frenteTrabajoId: string, miembroId: string) {
-    const miembro = await this.prisma.frenteTrabajoMiembro.findFirst({
-      where: { id: miembroId, frenteTrabajoId },
-    });
-
-    if (!miembro) {
-      throw new NotFoundException({
-        error: { code: 'MIEMBRO_NO_ENCONTRADO', message: 'El miembro no existe en este frente de trabajo.' },
+  async removerMiembroFrente(frenteTrabajoId: string, miembroId: string, actor: JwtPayload) {
+    return this.prisma.withRlsContext(actor, async (tx) => {
+      const miembro = await tx.frenteTrabajoMiembro.findFirst({
+        where: { id: miembroId, frenteTrabajoId },
       });
-    }
 
-    await this.prisma.frenteTrabajoMiembro.delete({ where: { id: miembroId } });
-    return { success: true, message: 'Miembro removido exitosamente del frente de trabajo.' };
+      if (!miembro) {
+        throw new NotFoundException({
+          error: { code: 'MIEMBRO_NO_ENCONTRADO', message: 'El miembro no existe en este frente de trabajo.' },
+        });
+      }
+
+      await tx.frenteTrabajoMiembro.delete({ where: { id: miembroId } });
+      return { success: true, message: 'Miembro removido exitosamente del frente de trabajo.' };
+    });
   }
 
   async obtenerHistorialOverrides(frenteTrabajoId: string, actor: JwtPayload) {
@@ -350,49 +367,53 @@ export class OperacionesService {
   // REQUERIMIENTOS POR ROL/TAG Y REPORTE DE DÉFICIT (SCRUM-20)
   // ----------------------------------------------------
 
-  async listarRequerimientosFrente(frenteTrabajoId: string) {
-    await this.asegurarFrenteExiste(frenteTrabajoId);
+  async listarRequerimientosFrente(frenteTrabajoId: string, actor: JwtPayload) {
+    return this.prisma.withRlsContext(actor, async (tx) => {
+      await this.asegurarFrenteExiste(tx, frenteTrabajoId);
 
-    return this.prisma.frenteTrabajoRequerimiento.findMany({
-      where: { frenteTrabajoId },
-      include: {
-        tag: { select: { id: true, nombre: true, categoria: true } },
-      },
-      orderBy: { createdAt: 'asc' },
+      return tx.frenteTrabajoRequerimiento.findMany({
+        where: { frenteTrabajoId },
+        include: {
+          tag: { select: { id: true, nombre: true, categoria: true } },
+        },
+        orderBy: { createdAt: 'asc' },
+      });
     });
   }
 
-  async crearRequerimientoFrente(frenteTrabajoId: string, dto: CrearRequerimientoFrenteDto) {
-    const tagId = dto.tagId ?? null;
-    const rolEnFrente = dto.rolEnFrente ?? null;
+  async crearRequerimientoFrente(frenteTrabajoId: string, dto: CrearRequerimientoFrenteDto, actor: JwtPayload) {
+    return this.prisma.withRlsContext(actor, async (tx) => {
+      const tagId = dto.tagId ?? null;
+      const rolEnFrente = dto.rolEnFrente ?? null;
 
-    if (!tagId && !rolEnFrente) {
-      throw new BadRequestException({
-        error: {
-          code: 'REQUERIMIENTO_SIN_CRITERIO',
-          message: 'Debe especificar al menos un tagId o un rolEnFrente para definir el requerimiento.',
+      if (!tagId && !rolEnFrente) {
+        throw new BadRequestException({
+          error: {
+            code: 'REQUERIMIENTO_SIN_CRITERIO',
+            message: 'Debe especificar al menos un tagId o un rolEnFrente para definir el requerimiento.',
+          },
+        });
+      }
+
+      await this.asegurarFrenteExiste(tx, frenteTrabajoId);
+
+      if (tagId) {
+        await this.asegurarTagExiste(tx, tagId);
+      }
+
+      await this.asegurarRequerimientoNoDuplicado(tx, frenteTrabajoId, tagId, rolEnFrente);
+
+      return tx.frenteTrabajoRequerimiento.create({
+        data: {
+          frenteTrabajoId,
+          tagId,
+          rolEnFrente,
+          cantidadRequerida: dto.cantidadRequerida,
+        },
+        include: {
+          tag: { select: { id: true, nombre: true, categoria: true } },
         },
       });
-    }
-
-    await this.asegurarFrenteExiste(frenteTrabajoId);
-
-    if (tagId) {
-      await this.asegurarTagExiste(tagId);
-    }
-
-    await this.asegurarRequerimientoNoDuplicado(frenteTrabajoId, tagId, rolEnFrente);
-
-    return this.prisma.frenteTrabajoRequerimiento.create({
-      data: {
-        frenteTrabajoId,
-        tagId,
-        rolEnFrente,
-        cantidadRequerida: dto.cantidadRequerida,
-      },
-      include: {
-        tag: { select: { id: true, nombre: true, categoria: true } },
-      },
     });
   }
 
@@ -400,74 +421,80 @@ export class OperacionesService {
     frenteTrabajoId: string,
     requerimientoId: string,
     dto: ActualizarRequerimientoFrenteDto,
+    actor: JwtPayload,
   ) {
-    const existente = await this.prisma.frenteTrabajoRequerimiento.findFirst({
-      where: { id: requerimientoId, frenteTrabajoId },
-    });
+    return this.prisma.withRlsContext(actor, async (tx) => {
+      const existente = await tx.frenteTrabajoRequerimiento.findFirst({
+        where: { id: requerimientoId, frenteTrabajoId },
+      });
 
-    if (!existente) {
-      throw new NotFoundException({
-        error: {
-          code: 'REQUERIMIENTO_NO_ENCONTRADO',
-          message: 'El requerimiento no existe en este frente de trabajo.',
+      if (!existente) {
+        throw new NotFoundException({
+          error: {
+            code: 'REQUERIMIENTO_NO_ENCONTRADO',
+            message: 'El requerimiento no existe en este frente de trabajo.',
+          },
+        });
+      }
+
+      const nuevoTagId = dto.tagId !== undefined ? dto.tagId : existente.tagId;
+      const nuevoRol = dto.rolEnFrente !== undefined ? dto.rolEnFrente : existente.rolEnFrente;
+
+      if (!nuevoTagId && !nuevoRol) {
+        throw new BadRequestException({
+          error: {
+            code: 'REQUERIMIENTO_SIN_CRITERIO',
+            message: 'El requerimiento debe conservar al menos un tagId o un rolEnFrente.',
+          },
+        });
+      }
+
+      if (dto.tagId) {
+        await this.asegurarTagExiste(tx, dto.tagId);
+      }
+
+      if (nuevoTagId !== existente.tagId || nuevoRol !== existente.rolEnFrente) {
+        await this.asegurarRequerimientoNoDuplicado(
+          tx,
+          frenteTrabajoId,
+          nuevoTagId,
+          nuevoRol,
+          requerimientoId,
+        );
+      }
+
+      return tx.frenteTrabajoRequerimiento.update({
+        where: { id: requerimientoId },
+        data: {
+          ...(dto.tagId !== undefined && { tagId: dto.tagId }),
+          ...(dto.rolEnFrente !== undefined && { rolEnFrente: dto.rolEnFrente }),
+          ...(dto.cantidadRequerida !== undefined && { cantidadRequerida: dto.cantidadRequerida }),
+        },
+        include: {
+          tag: { select: { id: true, nombre: true, categoria: true } },
         },
       });
-    }
-
-    const nuevoTagId = dto.tagId !== undefined ? dto.tagId : existente.tagId;
-    const nuevoRol = dto.rolEnFrente !== undefined ? dto.rolEnFrente : existente.rolEnFrente;
-
-    if (!nuevoTagId && !nuevoRol) {
-      throw new BadRequestException({
-        error: {
-          code: 'REQUERIMIENTO_SIN_CRITERIO',
-          message: 'El requerimiento debe conservar al menos un tagId o un rolEnFrente.',
-        },
-      });
-    }
-
-    if (dto.tagId) {
-      await this.asegurarTagExiste(dto.tagId);
-    }
-
-    if (nuevoTagId !== existente.tagId || nuevoRol !== existente.rolEnFrente) {
-      await this.asegurarRequerimientoNoDuplicado(
-        frenteTrabajoId,
-        nuevoTagId,
-        nuevoRol,
-        requerimientoId,
-      );
-    }
-
-    return this.prisma.frenteTrabajoRequerimiento.update({
-      where: { id: requerimientoId },
-      data: {
-        ...(dto.tagId !== undefined && { tagId: dto.tagId }),
-        ...(dto.rolEnFrente !== undefined && { rolEnFrente: dto.rolEnFrente }),
-        ...(dto.cantidadRequerida !== undefined && { cantidadRequerida: dto.cantidadRequerida }),
-      },
-      include: {
-        tag: { select: { id: true, nombre: true, categoria: true } },
-      },
     });
   }
 
-  async eliminarRequerimientoFrente(frenteTrabajoId: string, requerimientoId: string) {
-    const existente = await this.prisma.frenteTrabajoRequerimiento.findFirst({
-      where: { id: requerimientoId, frenteTrabajoId },
-    });
-
-    if (!existente) {
-      throw new NotFoundException({
-        error: {
-          code: 'REQUERIMIENTO_NO_ENCONTRADO',
-          message: 'El requerimiento no existe en este frente de trabajo.',
-        },
+  async eliminarRequerimientoFrente(frenteTrabajoId: string, requerimientoId: string, actor: JwtPayload) {
+    return this.prisma.withRlsContext(actor, async (tx) => {
+      const existente = await tx.frenteTrabajoRequerimiento.findFirst({
+        where: { id: requerimientoId, frenteTrabajoId },
       });
-    }
 
-    await this.prisma.frenteTrabajoRequerimiento.delete({ where: { id: requerimientoId } });
-    return { success: true, message: 'Requerimiento eliminado correctamente del frente de trabajo.' };
+      if (!existente) {
+        throw new NotFoundException({
+          error: {
+            code: 'REQUERIMIENTO_NO_ENCONTRADO',
+            message: 'El requerimiento no existe en este frente de trabajo.',
+          },
+        });
+      }
+
+      await tx.frenteTrabajoRequerimiento.delete({ where: { id: requerimientoId } });
+      return { success: true, message: 'Requerimiento eliminado correctamente del frente de trabajo.' };
+    });
   }
 
   async obtenerReporteDeficitFrente(frenteTrabajoId: string, query: ReporteDeficitQueryDto | undefined, actor: JwtPayload) {
@@ -511,8 +538,8 @@ export class OperacionesService {
     });
   }
 
-  private async asegurarFrenteExiste(frenteTrabajoId: string) {
-    const frente = await this.prisma.frenteTrabajo.findUnique({ where: { id: frenteTrabajoId } });
+  private async asegurarFrenteExiste(tx: Prisma.TransactionClient, frenteTrabajoId: string) {
+    const frente = await tx.frenteTrabajo.findUnique({ where: { id: frenteTrabajoId } });
     if (!frente) {
       throw new NotFoundException({
         error: { code: 'FRENTE_NO_ENCONTRADO', message: 'El frente de trabajo no existe.' },
@@ -521,8 +548,8 @@ export class OperacionesService {
     return frente;
   }
 
-  private async asegurarTagExiste(tagId: string) {
-    const tag = await this.prisma.tag.findUnique({ where: { id: tagId } });
+  private async asegurarTagExiste(tx: Prisma.TransactionClient, tagId: string) {
+    const tag = await tx.tag.findUnique({ where: { id: tagId } });
     if (!tag) {
       throw new NotFoundException({
         error: { code: 'TAG_NO_ENCONTRADO', message: 'El tag especificado no existe.' },
@@ -532,12 +559,13 @@ export class OperacionesService {
   }
 
   private async asegurarRequerimientoNoDuplicado(
+    tx: Prisma.TransactionClient,
     frenteTrabajoId: string,
     tagId: string | null,
     rolEnFrente: RolEnFrente | null,
     excluirId?: string,
   ) {
-    const duplicado = await this.prisma.frenteTrabajoRequerimiento.findFirst({
+    const duplicado = await tx.frenteTrabajoRequerimiento.findFirst({
       where: {
         frenteTrabajoId,
         tagId,
@@ -646,6 +674,8 @@ export class OperacionesService {
           error: { code: 'FRENTE_NO_ENCONTRADO', message: 'El frente de trabajo no existe.' },
         });
       }
+
+      await validarMiembroDeEmpresa(tx, dto.trabajadorId, frente.empresaId, frente.mineraId);
 
       if (dto.rolEnFrente === RolEnFrente.LIDER) {
         const liderExistente = await tx.frenteTrabajoMiembro.findFirst({

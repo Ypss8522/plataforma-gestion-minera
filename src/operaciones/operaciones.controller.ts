@@ -40,14 +40,14 @@ export class OperacionesController {
   @Post('frentes-trabajo')
   @Roles(RolUsuario.OPERACIONES, RolUsuario.SUPER_ADMIN, RolUsuario.GERENCIA)
   @HttpCode(HttpStatus.CREATED)
-  async crearFrenteTrabajo(@Body() dto: CrearFrenteTrabajoDto) {
-    return this.operacionesService.crearFrenteTrabajo(dto);
+  async crearFrenteTrabajo(@Body() dto: CrearFrenteTrabajoDto, @CurrentUser() actor: JwtPayload) {
+    return this.operacionesService.crearFrenteTrabajo(dto, actor);
   }
 
   @Get('frentes-trabajo')
   @Roles(RolUsuario.OPERACIONES, RolUsuario.RRHH, RolUsuario.GERENCIA, RolUsuario.SUPER_ADMIN)
-  async listarFrentesTrabajo(@Query() filtros: FiltrarFrentesDto) {
-    return this.operacionesService.listarFrentesTrabajo(filtros);
+  async listarFrentesTrabajo(@Query() filtros: FiltrarFrentesDto, @CurrentUser() actor: JwtPayload) {
+    return this.operacionesService.listarFrentesTrabajo(filtros, actor);
   }
 
   // Ruta estática declarada antes de :id para evitar colisión de enrutamiento
@@ -68,14 +68,15 @@ export class OperacionesController {
   async actualizarFrenteTrabajo(
     @Param('id') id: string,
     @Body() dto: ActualizarFrenteTrabajoDto,
+    @CurrentUser() actor: JwtPayload,
   ) {
-    return this.operacionesService.actualizarFrenteTrabajo(id, dto);
+    return this.operacionesService.actualizarFrenteTrabajo(id, dto, actor);
   }
 
   @Delete('frentes-trabajo/:id')
   @Roles(RolUsuario.OPERACIONES, RolUsuario.SUPER_ADMIN, RolUsuario.GERENCIA)
-  async eliminarFrenteTrabajo(@Param('id') id: string) {
-    return this.operacionesService.eliminarFrenteTrabajo(id);
+  async eliminarFrenteTrabajo(@Param('id') id: string, @CurrentUser() actor: JwtPayload) {
+    return this.operacionesService.eliminarFrenteTrabajo(id, actor);
   }
 
   // ----------------------------------------------------
@@ -115,8 +116,9 @@ export class OperacionesController {
   async removerMiembro(
     @Param('id') frenteTrabajoId: string,
     @Param('miembroId') miembroId: string,
+    @CurrentUser() actor: JwtPayload,
   ) {
-    return this.operacionesService.removerMiembroFrente(frenteTrabajoId, miembroId);
+    return this.operacionesService.removerMiembroFrente(frenteTrabajoId, miembroId, actor);
   }
 
   // ----------------------------------------------------
@@ -135,8 +137,8 @@ export class OperacionesController {
 
   @Get('frentes-trabajo/:id/requerimientos')
   @Roles(RolUsuario.OPERACIONES, RolUsuario.RRHH, RolUsuario.GERENCIA, RolUsuario.SUPER_ADMIN)
-  async listarRequerimientosFrente(@Param('id') frenteTrabajoId: string) {
-    return this.operacionesService.listarRequerimientosFrente(frenteTrabajoId);
+  async listarRequerimientosFrente(@Param('id') frenteTrabajoId: string, @CurrentUser() actor: JwtPayload) {
+    return this.operacionesService.listarRequerimientosFrente(frenteTrabajoId, actor);
   }
 
   @Post('frentes-trabajo/:id/requerimientos')
@@ -145,8 +147,9 @@ export class OperacionesController {
   async crearRequerimientoFrente(
     @Param('id') frenteTrabajoId: string,
     @Body() dto: CrearRequerimientoFrenteDto,
+    @CurrentUser() actor: JwtPayload,
   ) {
-    return this.operacionesService.crearRequerimientoFrente(frenteTrabajoId, dto);
+    return this.operacionesService.crearRequerimientoFrente(frenteTrabajoId, dto, actor);
   }
 
   @Patch('frentes-trabajo/:id/requerimientos/:requerimientoId')
@@ -155,11 +158,13 @@ export class OperacionesController {
     @Param('id') frenteTrabajoId: string,
     @Param('requerimientoId') requerimientoId: string,
     @Body() dto: ActualizarRequerimientoFrenteDto,
+    @CurrentUser() actor: JwtPayload,
   ) {
     return this.operacionesService.actualizarRequerimientoFrente(
       frenteTrabajoId,
       requerimientoId,
       dto,
+      actor,
     );
   }
 
@@ -168,8 +173,9 @@ export class OperacionesController {
   async eliminarRequerimientoFrente(
     @Param('id') frenteTrabajoId: string,
     @Param('requerimientoId') requerimientoId: string,
+    @CurrentUser() actor: JwtPayload,
   ) {
-    return this.operacionesService.eliminarRequerimientoFrente(frenteTrabajoId, requerimientoId);
+    return this.operacionesService.eliminarRequerimientoFrente(frenteTrabajoId, requerimientoId, actor);
   }
 
   @Get('frentes-trabajo/:id/reporte-deficit')
