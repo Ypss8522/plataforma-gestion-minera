@@ -42,7 +42,11 @@ async function probar(modo) {
       if (respuesta) {
         assert.equal(respuesta.status, 200);
         assert.equal((await respuesta.json()).status, 'ok');
-        console.log(modo + ' · GET /api/v1/health → 200');
+        const readiness = await fetch('http://127.0.0.1:' + env.PORT + '/api/v1/health/ready',
+          { signal: AbortSignal.timeout(4000) });
+        assert.equal(readiness.status, 200);
+        assert.deepEqual(await readiness.json(), { status: 'ok' });
+        console.log(modo + ' · health y readiness → 200');
         return;
       }
       await esperar(250);

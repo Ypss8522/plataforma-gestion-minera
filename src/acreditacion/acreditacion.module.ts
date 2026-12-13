@@ -45,6 +45,7 @@ import { MatrizConfigService } from './matriz-config/matriz-config.service';
     MatrizConfigService,
   ],
   exports: [
+    BullModule,
     AcreditacionService,
     DocumentosLecturaService,
     MatrizCumplimientoService,
