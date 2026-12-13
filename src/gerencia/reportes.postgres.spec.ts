@@ -12,8 +12,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { GerenciaModule } from './gerencia.module';
 import { GerenciaService } from './gerencia.service';
 
-const url = process.env.SCRUM22_TEST_DATABASE_URL;
-const suite = url ? describe : describe.skip;
+const adminUrl = process.env.TEST_DATABASE_ADMIN_URL;
+const appUrl = process.env.TEST_DATABASE_APP_URL;
+const suite = adminUrl && appUrl ? describe : describe.skip;
 
 suite('SCRUM-22 HTTP, RLS y PostgreSQL', () => {
   const [empresaId, mineraId, otraMineraId, cargoId, otroCargoId, primero, segundo] =
@@ -21,6 +22,7 @@ suite('SCRUM-22 HTTP, RLS y PostgreSQL', () => {
   const secret = randomUUID();
   const jwt = new JwtService({ secret });
   let prisma: PrismaService;
+  let runtime: PrismaService;
   let app: INestApplication;
   let ruta: string;
   const fecha = (dia: number, hora = 5) => new Date(Date.UTC(2026, 0, dia, hora));
@@ -48,16 +50,8 @@ suite('SCRUM-22 HTTP, RLS y PostgreSQL', () => {
   }
 
   beforeAll(async () => {
-    prisma = new PrismaService({ datasourceUrl: url });
-    const runtime = new PrismaService({ datasourceUrl: url });
-    const original = runtime.withRlsContext.bind(runtime);
-    jest.spyOn(runtime, 'withRlsContext').mockImplementation((actor, fn, opciones) => original(actor, async (tx: Prisma.TransactionClient) => {
-      await tx.$executeRaw`SET LOCAL ROLE scrum22_pruebas_rls`;
-      return fn(tx);
-    }, opciones));
-    await prisma.$executeRaw`CREATE ROLE scrum22_pruebas_rls NOLOGIN NOBYPASSRLS`;
-    await prisma.$executeRaw`GRANT USAGE ON SCHEMA public TO scrum22_pruebas_rls`;
-    await prisma.$executeRaw`GRANT SELECT ON ALL TABLES IN SCHEMA public TO scrum22_pruebas_rls`;
+    prisma = new PrismaService({ datasourceUrl: adminUrl });
+    runtime = new PrismaService({ datasourceUrl: appUrl });
 
     const module = await Test.createTestingModule({
       imports: [PrismaModule, GerenciaModule],
@@ -106,11 +100,10 @@ suite('SCRUM-22 HTTP, RLS y PostgreSQL', () => {
       await prisma.minera.deleteMany({ where: { id: { in: [mineraId, otraMineraId] } } });
       await prisma.cargo.deleteMany({ where: { id: { in: [cargoId, otroCargoId] } } });
       await prisma.empresa.deleteMany({ where: { id: empresaId } });
-      await prisma.$executeRaw`DROP OWNED BY scrum22_pruebas_rls`;
-      await prisma.$executeRaw`DROP ROLE scrum22_pruebas_rls`;
     } finally {
       await app?.close();
       await prisma.$disconnect();
+      await runtime?.$disconnect();
     }
   });
 
@@ -165,8 +158,7 @@ suite('SCRUM-22 HTTP, RLS y PostgreSQL', () => {
     for (const endpoint of ['personal-100-porciento', 'lead-time-habilitacion']) {
       expect((await solicitud(endpoint, '', 'TRABAJADOR')).status).toBe(403);
     }
-    const historialVisible = await prisma.withRlsContext({ rol: 'TRABAJADOR' }, async (tx: Prisma.TransactionClient) => {
-      await tx.$executeRaw`SET LOCAL ROLE scrum22_pruebas_rls`;
+    const historialVisible = await runtime.withRlsContext({ rol: 'TRABAJADOR' }, async (tx: Prisma.TransactionClient) => {
       return tx.estadoContextoHistorial.count();
     });
     expect(historialVisible).toBe(0);

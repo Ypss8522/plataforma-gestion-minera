@@ -17,8 +17,9 @@ import { AcreditacionService } from './acreditacion.service';
 import { RecalculoScheduler } from './schedulers/recalculo.scheduler';
 import { RecalculoEstadoService } from './services/recalculo-estado.service';
 
-const url = process.env.SCRUM32_TEST_DATABASE_URL;
-const suite = url ? describe : describe.skip;
+const adminUrl = process.env.TEST_DATABASE_ADMIN_URL;
+const appUrl = process.env.TEST_DATABASE_APP_URL;
+const suite = adminUrl && appUrl ? describe : describe.skip;
 
 suite('SCRUM-32 autorización de carga por HTTP y RLS', () => {
   const [empresaId, otraEmpresaId, titularId, ajenoId, inexistenteId, tipoId, documentoAjenoId] =
@@ -54,18 +55,8 @@ suite('SCRUM-32 autorización de carga por HTTP y RLS', () => {
   }
 
   beforeAll(async () => {
-    admin = new PrismaService({ datasourceUrl: url });
-    runtime = new PrismaService({ datasourceUrl: url });
-    await admin.$executeRaw`CREATE ROLE scrum32_pruebas_rls NOLOGIN NOSUPERUSER NOBYPASSRLS`;
-    await admin.$executeRaw`GRANT USAGE ON SCHEMA public TO scrum32_pruebas_rls`;
-    await admin.$executeRaw`GRANT SELECT ON trabajador, documento_tipo TO scrum32_pruebas_rls`;
-    await admin.$executeRaw`GRANT SELECT, INSERT ON documento, notificacion_vencimiento TO scrum32_pruebas_rls`;
-    const transaccion = runtime.withRlsContext.bind(runtime);
-    jest.spyOn(runtime, 'withRlsContext').mockImplementation((usuario, fn, opciones) =>
-      transaccion(usuario, async (tx: Prisma.TransactionClient) => {
-        await tx.$executeRaw`SET LOCAL ROLE scrum32_pruebas_rls`;
-        return fn(tx);
-      }, opciones));
+    admin = new PrismaService({ datasourceUrl: adminUrl });
+    runtime = new PrismaService({ datasourceUrl: appUrl });
 
     await admin.empresa.createMany({ data: [empresaId, otraEmpresaId].map(id => ({ id, ruc: id, razonSocial: 'Prueba' })) });
     await admin.trabajador.createMany({ data: [
@@ -109,8 +100,6 @@ suite('SCRUM-32 autorización de carga por HTTP y RLS', () => {
       await admin.documentoTipo.deleteMany({ where: { id: tipoId } });
       await admin.trabajador.deleteMany({ where: { id: { in: [titularId, ajenoId] } } });
       await admin.empresa.deleteMany({ where: { id: { in: [empresaId, otraEmpresaId] } } });
-      await admin.$executeRaw`DROP OWNED BY scrum32_pruebas_rls`;
-      await admin.$executeRaw`DROP ROLE scrum32_pruebas_rls`;
     } finally {
       await admin?.$disconnect();
       await runtime?.$disconnect();

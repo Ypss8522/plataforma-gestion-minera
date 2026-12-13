@@ -73,7 +73,8 @@ Una migración larga retrasa tanto la apertura del puerto como la respuesta de `
 
 ### 4. Verificar RLS después de migrar
 ```bash
-psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f prisma/rls-policies.sql
+psql "$DATABASE_URL" -X -1 -v ON_ERROR_STOP=1 \
+  -c 'SET TRANSACTION READ ONLY' -f prisma/verificar-rls.sql
 ```
 
 ### 4.1 Cargar datos semilla (manual)

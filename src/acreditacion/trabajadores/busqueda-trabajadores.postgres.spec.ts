@@ -4,8 +4,9 @@ import { JwtPayload } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
 import { TrabajadoresService } from './trabajadores.service';
 
-const url = process.env.SCRUM17_TEST_DATABASE_URL;
-const suite = url ? describe : describe.skip;
+const adminUrl = process.env.TEST_DATABASE_ADMIN_URL;
+const appUrl = process.env.TEST_DATABASE_APP_URL;
+const suite = adminUrl && appUrl ? describe : describe.skip;
 
 suite('SCRUM-17 con PostgreSQL', () => {
   const codigo = randomUUID().slice(0, 8);
@@ -24,11 +25,13 @@ suite('SCRUM-17 con PostgreSQL', () => {
   const tagIds = [randomUUID(), randomUUID(), randomUUID()];
   const actor: JwtPayload = { usuarioId: 'rrhh-prueba', rol: 'RRHH', email: 'rrhh@example.test', empresaId, trabajadorId: null };
   let prisma: PrismaService;
+  let runtime: PrismaService;
   let servicio: TrabajadoresService;
 
   beforeAll(async () => {
-    prisma = new PrismaService({ datasourceUrl: url });
-    servicio = new TrabajadoresService(prisma);
+    prisma = new PrismaService({ datasourceUrl: adminUrl });
+    runtime = new PrismaService({ datasourceUrl: appUrl });
+    servicio = new TrabajadoresService(runtime);
     const dniInicial = randomInt(10000000, 99999990);
     const datos = [
       { nombres: 'Ana', apellidos: `Pérez ${codigo}` },
@@ -80,6 +83,7 @@ suite('SCRUM-17 con PostgreSQL', () => {
       });
     } finally {
       await prisma.$disconnect();
+      await runtime?.$disconnect();
     }
   });
 

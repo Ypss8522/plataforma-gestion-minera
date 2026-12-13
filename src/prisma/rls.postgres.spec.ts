@@ -3,8 +3,9 @@ import { Prisma, RolUsuario } from '@prisma/client';
 import { CONTEXTO_NOTIFICACIONES } from '../notificaciones/notificaciones.config';
 import { PrismaService } from './prisma.service';
 
-const url = process.env.SCRUM28_TEST_DATABASE_URL;
-const suite = url ? describe : describe.skip;
+const adminUrl = process.env.TEST_DATABASE_ADMIN_URL;
+const appUrl = process.env.TEST_DATABASE_APP_URL;
+const suite = adminUrl && appUrl ? describe : describe.skip;
 
 suite('SCRUM-28 RLS con un rol PostgreSQL NOBYPASSRLS', () => {
   const empresaId = randomUUID();
@@ -13,12 +14,11 @@ suite('SCRUM-28 RLS con un rol PostgreSQL NOBYPASSRLS', () => {
   const tipoId = randomUUID();
   const trabajadorIds = [randomUUID(), randomUUID()];
   let prisma: PrismaService;
+  let runtime: PrismaService;
 
   beforeAll(async () => {
-    prisma = new PrismaService({ datasourceUrl: url });
-    await prisma.$executeRaw`CREATE ROLE scrum28_pruebas_rls NOLOGIN NOBYPASSRLS`;
-    await prisma.$executeRaw`GRANT USAGE ON SCHEMA public TO scrum28_pruebas_rls`;
-    await prisma.$executeRaw`GRANT SELECT ON trabajador, documento, trabajador_estado_contexto TO scrum28_pruebas_rls`;
+    prisma = new PrismaService({ datasourceUrl: adminUrl });
+    runtime = new PrismaService({ datasourceUrl: appUrl });
 
     await prisma.empresa.create({ data: { id: empresaId, razonSocial: 'Prueba SCRUM-28', ruc: empresaId } });
     await prisma.minera.create({ data: { id: mineraId, nombre: mineraId } });
@@ -43,15 +43,13 @@ suite('SCRUM-28 RLS con un rol PostgreSQL NOBYPASSRLS', () => {
       await prisma.cargo.deleteMany({ where: { id: cargoId } });
       await prisma.minera.deleteMany({ where: { id: mineraId } });
       await prisma.empresa.deleteMany({ where: { id: empresaId } });
-      await prisma.$executeRaw`DROP OWNED BY scrum28_pruebas_rls`;
-      await prisma.$executeRaw`DROP ROLE scrum28_pruebas_rls`;
     } finally {
       await prisma.$disconnect();
+      await runtime?.$disconnect();
     }
   });
 
   async function leer(tx: Prisma.TransactionClient) {
-    await tx.$executeRaw`SET LOCAL ROLE scrum28_pruebas_rls`;
     const trabajador = await tx.trabajador.findMany({ where: { empresaId }, select: { id: true } });
     const documentos = await tx.documento.findMany({ where: { documentoTipoId: tipoId }, select: { trabajadorId: true } });
     const contextos = await tx.trabajadorEstadoContexto.findMany({ where: { mineraId }, select: { trabajadorId: true } });
@@ -59,28 +57,35 @@ suite('SCRUM-28 RLS con un rol PostgreSQL NOBYPASSRLS', () => {
       .map(ids => ids.sort());
   }
 
+  it('conecta directamente como minera_app con RLS efectivo', async () => {
+    const roles = await runtime.$queryRaw`
+      SELECT current_user::text AS rol, row_security_active('public.trabajador') AS rls
+    `;
+    expect(roles).toEqual([{ rol: 'minera_app', rls: true }]);
+  });
+
   it('deniega la lectura si la transacción omite el contexto', async () => {
-    await expect(prisma.$transaction(leer)).resolves.toEqual([[], [], []]);
+    await expect(runtime.$transaction(leer)).resolves.toEqual([[], [], []]);
   });
 
   it.each(['', 'ROL_DESCONOCIDO', 'TRABAJADOR'])('deniega el contexto %j si carece de identidad permitida', async (rol) => {
-    await expect(prisma.withRlsContext({ rol }, leer)).resolves.toEqual([[], [], []]);
+    await expect(runtime.withRlsContext({ rol }, leer)).resolves.toEqual([[], [], []]);
   });
 
   it('limita al trabajador a sus propias filas en cada tabla y aísla la siguiente transacción', async () => {
     for (const trabajadorId of trabajadorIds) {
-      await expect(prisma.withRlsContext({ rol: RolUsuario.TRABAJADOR, trabajadorId }, leer))
+      await expect(runtime.withRlsContext({ rol: RolUsuario.TRABAJADOR, trabajadorId }, leer))
         .resolves.toEqual([[trabajadorId], [trabajadorId], [trabajadorId]]);
     }
-    await expect(prisma.withRlsContext({ rol: RolUsuario.TRABAJADOR }, leer)).resolves.toEqual([[], [], []]);
-    await expect(prisma.$transaction(leer)).resolves.toEqual([[], [], []]);
+    await expect(runtime.withRlsContext({ rol: RolUsuario.TRABAJADOR }, leer)).resolves.toEqual([[], [], []]);
+    await expect(runtime.$transaction(leer)).resolves.toEqual([[], [], []]);
   });
 
   it.each(['RRHH', 'OPERACIONES', 'GERENCIA', 'SUPER_ADMIN', CONTEXTO_NOTIFICACIONES.rol])(
     'permite leer los registros de prueba con el rol explícito %s',
     async (rol) => {
       const ids = [...trabajadorIds].sort();
-      await expect(prisma.withRlsContext({ rol }, leer)).resolves.toEqual([ids, ids, ids]);
+      await expect(runtime.withRlsContext({ rol }, leer)).resolves.toEqual([ids, ids, ids]);
     },
   );
 });

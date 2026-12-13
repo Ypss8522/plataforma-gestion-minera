@@ -17,7 +17,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE O
 
 ## Políticas de trabajador, documento y estado de contexto
 
-Las migraciones habilitan RLS y reemplazan las políticas anteriores de lectura. El SQL `prisma/rls-policies.sql` verifica su instalación. La API configura `app.rol`, `app.trabajador_id` y `app.empresa_id` con parámetros locales a la transacción. Las consultas y sus relaciones deben usar el cliente de esa transacción.
+Las migraciones habilitan RLS y reemplazan las políticas anteriores de lectura. La auditoría `prisma/verificar-rls.sql` comprueba la protección efectiva de las seis tablas con RLS y sus políticas versionadas. La API configura `app.rol`, `app.trabajador_id` y `app.empresa_id` con parámetros locales a la transacción. Las consultas y sus relaciones deben usar el cliente de esa transacción.
 
 | Contexto | Lectura en las tres tablas |
 | --- | --- |
@@ -51,12 +51,21 @@ PostgreSQL comprueba la misma regla al insertar el documento y su aviso inicial.
 
 ## Verificación y despliegue
 
-Ejecuta las migraciones en una base de pruebas y corre la suite con el rol PostgreSQL restringido que crea la prueba. Usa una conexión de administración para crear los datos de prueba y el rol temporal.
+En CI, `prisma/ci-minera-app.sql` crea el rol restringido antes de migrar. La conexión de administración se usa para las migraciones y para preparar y limpiar las filas de prueba. Los servicios, las rutas HTTP y las comprobaciones de RLS se conectan directamente como `minera_app`.
+
+Para pasar la auditoría en staging, ejecuta la consulta con la conexión de la API. Usa los valores de staging y guarda la salida como evidencia:
 
 ```sh
-npm run prisma:migrate:deploy
-psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f prisma/rls-policies.sql
-SCRUM28_TEST_DATABASE_URL="$DIRECT_URL" npm test -- --runInBand src/prisma/rls.postgres.spec.ts
+psql "$DATABASE_URL" -X -1 -v ON_ERROR_STOP=1 \
+  -c 'SET TRANSACTION READ ONLY' -f prisma/verificar-rls.sql
+```
+
+La salida identifica el rol, las tablas, el estado efectivo de RLS y las políticas. Los permisos SQL de escritura que aparecen en la salida están sujetos a las políticas RLS de cada operación.
+
+Para ejecutar localmente las suites de integración, usa dos conexiones a la misma base de pruebas ya migrada. `DIRECT_URL` debe apuntar al administrador de esa base y `DATABASE_URL` a su rol `minera_app`:
+
+```sh
+TEST_DATABASE_ADMIN_URL="$DIRECT_URL" TEST_DATABASE_APP_URL="$DATABASE_URL" npm test -- --runInBand
 ```
 
 Valida en staging con `minera_app` el login, la búsqueda, la matriz, los documentos, los frentes y reportes, el acceso del trabajador y el recálculo. Coordina el despliegue con el equipo. Si una versión anterior de la API sigue sirviendo después de aplicar la migración, sus consultas que omiten el contexto pueden devolver resultados vacíos hasta que arranque la versión actualizada.
