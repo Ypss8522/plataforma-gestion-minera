@@ -11,6 +11,7 @@ describe('Carga de documentos con avisos de vencimiento', () => {
 
   function preparar() {
     const tx = {
+      trabajador: { findUnique: jest.fn().mockResolvedValue({ empresaId: actor.empresaId }) },
       documentoTipo: { findUnique: jest.fn().mockResolvedValue(tipo) },
       documento: { create: jest.fn(({ data }) => Promise.resolve({ ...data, id: 'documento', createdAt: new Date() })) },
     };

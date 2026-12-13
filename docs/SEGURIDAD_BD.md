@@ -31,10 +31,23 @@ La autorización por empresa de trabajadores, frentes y convoyes se aborda en SC
 ## Escrituras
 
 - `trabajador` permite altas y cambios a `RRHH` y `SUPER_ADMIN`. La baja es lógica. [Guía de carga](CARGA_TRABAJADORES.md)
-- `documento` permite altas a `RRHH` y `SUPER_ADMIN` y al trabajador para su expediente. El contexto `SISTEMA_NOTIFICACIONES` actualiza el semáforo.
+- `documento` aplica la regla de titularidad descrita abajo. El contexto `SISTEMA_NOTIFICACIONES` actualiza el semáforo.
 - `trabajador_estado_contexto` permite altas y cambios al contexto `SISTEMA_NOTIFICACIONES`.
 
 El recálculo serializa el trabajo para un mismo trabajador. El semáforo, los avisos y los contextos se escriben juntos. El trigger de SCRUM-22 registra el historial en la misma transacción. La carga inicial conserva su propia transacción con el aviso correspondiente. Si el recálculo posterior falla, el recálculo diario puede retomarlo.
+
+### Titularidad de `POST /api/v1/documentos`
+
+| Rol | Expedientes en los que puede cargar |
+| --- | --- |
+| `TRABAJADOR` | El vinculado a su sesión. |
+| `RRHH`, `OPERACIONES` | Los de la empresa asociada a su sesión. Se requiere un `empresaId` válido y coincidente. |
+| `SUPER_ADMIN` | Los de cualquier empresa. |
+| `GERENCIA` | La carga está reservada a los roles anteriores. |
+
+La API devuelve `403` si el rol o el expediente queda fuera del ámbito del actor. Para los roles con acceso a consultar el expediente solicitado, un identificador inexistente devuelve `404 TRABAJADOR_NO_ENCONTRADO`. Ambas comprobaciones ocurren antes de subir el archivo a R2. Un trabajador que solicita un expediente distinto del suyo recibe `403` independientemente de si ese expediente existe.
+
+PostgreSQL comprueba la misma regla al insertar el documento y su aviso inicial. El worker conserva su propio contexto para el recálculo. Los permisos del endpoint de lectura de enlaces firmados conservan sus propias reglas. [SCRUM-32](https://fabianandrealv852.atlassian.net/browse/SCRUM-32)
 
 ## Verificación y despliegue
 
