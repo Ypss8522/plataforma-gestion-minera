@@ -4,7 +4,9 @@ DECLARE
     protegido text;
     protecciones text[] := ARRAY[
         'documento', 'trabajador', 'trabajador_estado_contexto',
-        'estado_contexto_historial', 'notificacion_vencimiento', 'envio_notificacion'
+        'estado_contexto_historial', 'notificacion_vencimiento', 'envio_notificacion',
+        'trabajador_tag', 'frente_trabajo', 'frente_trabajo_miembro',
+        'frente_trabajo_requerimiento', 'convoy', 'convoy_miembro'
     ];
 BEGIN
     IF current_user <> 'minera_app'
@@ -47,7 +49,30 @@ BEGIN
             ('notificacion_vencimiento', 'aviso_movil_actualizacion', 'UPDATE'),
             ('notificacion_vencimiento', 'aviso_sistema', 'ALL'),
             ('notificacion_vencimiento', 'aviso_al_cargar', 'INSERT'),
-            ('envio_notificacion', 'envio_sistema', 'ALL')
+            ('envio_notificacion', 'envio_sistema', 'ALL'),
+            ('trabajador_tag', 'trabajador_tag_lectura', 'SELECT'),
+            ('trabajador_tag', 'trabajador_tag_alta', 'INSERT'),
+            ('trabajador_tag', 'trabajador_tag_baja', 'DELETE'),
+            ('frente_trabajo', 'frente_trabajo_lectura_empresa', 'SELECT'),
+            ('frente_trabajo', 'frente_trabajo_alta_empresa', 'INSERT'),
+            ('frente_trabajo', 'frente_trabajo_edicion_empresa', 'UPDATE'),
+            ('frente_trabajo', 'frente_trabajo_baja_empresa', 'DELETE'),
+            ('frente_trabajo_miembro', 'frente_trabajo_miembro_lectura_empresa', 'SELECT'),
+            ('frente_trabajo_miembro', 'frente_trabajo_miembro_alta_empresa', 'INSERT'),
+            ('frente_trabajo_miembro', 'frente_trabajo_miembro_edicion_empresa', 'UPDATE'),
+            ('frente_trabajo_miembro', 'frente_trabajo_miembro_baja_empresa', 'DELETE'),
+            ('frente_trabajo_requerimiento', 'frente_trabajo_requerimiento_lectura_empresa', 'SELECT'),
+            ('frente_trabajo_requerimiento', 'frente_trabajo_requerimiento_alta_empresa', 'INSERT'),
+            ('frente_trabajo_requerimiento', 'frente_trabajo_requerimiento_edicion_empresa', 'UPDATE'),
+            ('frente_trabajo_requerimiento', 'frente_trabajo_requerimiento_baja_empresa', 'DELETE'),
+            ('convoy', 'convoy_lectura_empresa', 'SELECT'),
+            ('convoy', 'convoy_alta_empresa', 'INSERT'),
+            ('convoy', 'convoy_edicion_empresa', 'UPDATE'),
+            ('convoy', 'convoy_baja_empresa', 'DELETE'),
+            ('convoy_miembro', 'convoy_miembro_lectura_empresa', 'SELECT'),
+            ('convoy_miembro', 'convoy_miembro_alta_empresa', 'INSERT'),
+            ('convoy_miembro', 'convoy_miembro_edicion_empresa', 'UPDATE'),
+            ('convoy_miembro', 'convoy_miembro_baja_empresa', 'DELETE')
         ) AS esperadas(tabla, politica, operacion)
         FULL JOIN (
             SELECT tablename, policyname, cmd FROM pg_policies

@@ -2,6 +2,10 @@ import { IsDateString, IsEnum, IsNotEmpty, IsOptional, IsString, IsUUID } from '
 import { EstadoFrenteTrabajo } from '@prisma/client';
 
 export class CrearFrenteTrabajoDto {
+  @IsOptional()
+  @IsUUID()
+  empresaId?: string;
+
   @IsUUID('4', { message: 'mineraId debe ser un UUID v4 válido' })
   @IsNotEmpty({ message: 'mineraId es obligatorio' })
   mineraId: string;

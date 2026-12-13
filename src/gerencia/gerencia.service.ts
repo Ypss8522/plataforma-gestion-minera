@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma, RolUsuario } from '@prisma/client';
+import { Prisma } from '@prisma/client';
+import { JwtPayload } from '../common/decorators/current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReportesQueryDto, rangoReportes, ZONA_REPORTES } from './reportes-query.dto';
 
@@ -36,10 +37,10 @@ const estadisticasLeadTime = Prisma.sql`
 export class GerenciaService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async reportePersonal100(filtros: ReportesQueryDto, rol: RolUsuario) {
+  async reportePersonal100(filtros: ReportesQueryDto, actor: JwtPayload) {
     const rango = rangoReportes(filtros);
     const { contextos, inicio, fin } = this.consultaBase(filtros, rango);
-    return this.prisma.withRlsContext({ rol }, async (tx: Prisma.TransactionClient) => {
+    return this.prisma.withRlsContext(actor, async (tx: Prisma.TransactionClient) => {
       const distribucion = await tx.$queryRaw<Distribucion[]>(Prisma.sql`
         WITH contextos AS (${contextos})
         SELECT m.id AS "mineraId", m.nombre AS minera, c.id AS "cargoId", c.nombre AS cargo,
@@ -148,10 +149,10 @@ export class GerenciaService {
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
 
-  async reporteLeadTime(filtros: ReportesQueryDto, rol: RolUsuario) {
+  async reporteLeadTime(filtros: ReportesQueryDto, actor: JwtPayload) {
     const rango = rangoReportes(filtros);
     const { contextos, inicio, fin } = this.consultaBase(filtros, rango);
-    return this.prisma.withRlsContext({ rol }, async (tx: Prisma.TransactionClient) => {
+    return this.prisma.withRlsContext(actor, async (tx: Prisma.TransactionClient) => {
       const datos = await tx.$queryRaw<(LeadTime & { fecha: string | null })[]>(Prisma.sql`
         WITH contextos AS (${contextos}),
         primeras_habilitaciones AS (

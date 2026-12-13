@@ -36,6 +36,7 @@ describe('OperacionesService.agregarMiembro (RN-04 — Programación restrictiva
 
   const frenteMock = {
     id: frenteId,
+    empresaId: actorOperaciones.empresaId,
     mineraId,
     nombre: 'Frente Norte - Tajo Abierto',
     fechaInicio: new Date('2026-11-01'),
@@ -44,6 +45,8 @@ describe('OperacionesService.agregarMiembro (RN-04 — Programación restrictiva
 
   beforeEach(() => {
     txMock = {
+      empresaMinera: { findUnique: jest.fn().mockResolvedValue({ activo: true }) },
+      trabajador: { findUnique: jest.fn().mockResolvedValue({ id: trabajadorId }) },
       frenteTrabajo: { findUnique: jest.fn().mockResolvedValue(frenteMock) },
       trabajadorEstadoContexto: { findFirst: jest.fn() },
       frenteTrabajoMiembro: {

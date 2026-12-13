@@ -30,7 +30,7 @@ suite('SCRUM-22 HTTP, RLS y PostgreSQL', () => {
 
   function solicitud(endpoint: string, query: string, rol: RolUsuario = 'GERENCIA') {
     return fetch(ruta + endpoint + '?' + query, {
-      headers: { authorization: 'Bearer ' + jwt.sign({ usuarioId: randomUUID(), rol }), connection: 'close' },
+      headers: { authorization: 'Bearer ' + jwt.sign({ usuarioId: randomUUID(), rol, empresaId }), connection: 'close' },
     });
   }
 

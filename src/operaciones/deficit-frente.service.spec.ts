@@ -57,7 +57,7 @@ describe('OperacionesService - Requerimientos y Reporte de Déficit (SCRUM-20)',
       const res = await service.crearRequerimientoFrente(frenteId, {
         tagId,
         cantidadRequerida: 3,
-      });
+      }, actorRls);
 
       expect(res.id).toBe(reqId);
       expect(res.cantidadRequerida).toBe(3);
@@ -74,7 +74,7 @@ describe('OperacionesService - Requerimientos y Reporte de Déficit (SCRUM-20)',
 
     it('crearRequerimientoFrente lanza BadRequestException si no envía ni tagId ni rolEnFrente', async () => {
       await expect(
-        service.crearRequerimientoFrente(frenteId, { cantidadRequerida: 2 }),
+        service.crearRequerimientoFrente(frenteId, { cantidadRequerida: 2 }, actorRls),
       ).rejects.toThrow(BadRequestException);
     });
 
@@ -83,7 +83,7 @@ describe('OperacionesService - Requerimientos y Reporte de Déficit (SCRUM-20)',
       prismaMock.tag.findUnique.mockResolvedValue(null);
 
       await expect(
-        service.crearRequerimientoFrente(frenteId, { tagId, cantidadRequerida: 2 }),
+        service.crearRequerimientoFrente(frenteId, { tagId, cantidadRequerida: 2 }, actorRls),
       ).rejects.toThrow(NotFoundException);
     });
 
@@ -93,7 +93,7 @@ describe('OperacionesService - Requerimientos y Reporte de Déficit (SCRUM-20)',
       prismaMock.frenteTrabajoRequerimiento.findFirst.mockResolvedValue({ id: reqId });
 
       await expect(
-        service.crearRequerimientoFrente(frenteId, { tagId, cantidadRequerida: 2 }),
+        service.crearRequerimientoFrente(frenteId, { tagId, cantidadRequerida: 2 }, actorRls),
       ).rejects.toThrow(ConflictException);
     });
 
@@ -101,7 +101,7 @@ describe('OperacionesService - Requerimientos y Reporte de Déficit (SCRUM-20)',
       prismaMock.frenteTrabajo.findUnique.mockResolvedValue(mockFrente);
       prismaMock.frenteTrabajoRequerimiento.findMany.mockResolvedValue([{ id: reqId, tag: mockTag }]);
 
-      const res = await service.listarRequerimientosFrente(frenteId);
+      const res = await service.listarRequerimientosFrente(frenteId, actorRls);
       expect(res).toHaveLength(1);
       expect(prismaMock.frenteTrabajoRequerimiento.findMany).toHaveBeenCalledWith({
         where: { frenteTrabajoId: frenteId },
@@ -129,23 +129,23 @@ describe('OperacionesService - Requerimientos y Reporte de Déficit (SCRUM-20)',
 
       const res = await service.actualizarRequerimientoFrente(frenteId, reqId, {
         cantidadRequerida: 5,
-      });
+      }, actorRls);
       expect(res.cantidadRequerida).toBe(5);
 
       await expect(
-        service.actualizarRequerimientoFrente(frenteId, reqId, { tagId: null, rolEnFrente: null }),
+        service.actualizarRequerimientoFrente(frenteId, reqId, { tagId: null, rolEnFrente: null }, actorRls),
       ).rejects.toThrow(BadRequestException);
     });
 
     it('eliminarRequerimientoFrente elimina un requerimiento existente y falla con NotFound si no existe', async () => {
       prismaMock.frenteTrabajoRequerimiento.findFirst.mockResolvedValueOnce(null);
-      await expect(service.eliminarRequerimientoFrente(frenteId, reqId)).rejects.toThrow(
+      await expect(service.eliminarRequerimientoFrente(frenteId, reqId, actorRls)).rejects.toThrow(
         NotFoundException,
       );
 
       prismaMock.frenteTrabajoRequerimiento.findFirst.mockResolvedValueOnce({ id: reqId });
       prismaMock.frenteTrabajoRequerimiento.delete.mockResolvedValue({ id: reqId });
-      const res = await service.eliminarRequerimientoFrente(frenteId, reqId);
+      const res = await service.eliminarRequerimientoFrente(frenteId, reqId, actorRls);
       expect(res.success).toBe(true);
     });
   });

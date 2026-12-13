@@ -1,5 +1,5 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { EstadoGeneralTrabajador, Prisma } from '@prisma/client';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { EstadoGeneralTrabajador, Prisma, RolUsuario } from '@prisma/client';
 import { JwtPayload } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
 import { buscarTrabajadoresPorApellido } from './busqueda-trabajadores.query';
@@ -38,6 +38,7 @@ export class TrabajadoresService {
   }
 
   async crear(dto: CrearTrabajadorDto, actor: JwtPayload) {
+    this.autorizarEmpresa(actor, dto.empresaId);
     try {
       return await this.prisma.withRlsContext(actor, async (tx: Prisma.TransactionClient) => {
         await this.verificarEmpresa(tx, dto.empresaId);
@@ -81,6 +82,7 @@ export class TrabajadoresService {
   }
 
   async importar(archivo: Buffer, empresaId: string, dryRun: boolean, actor: JwtPayload) {
+    this.autorizarEmpresa(actor, empresaId);
     const { total, validas, errores } = await parsearTrabajadores(archivo, empresaId);
     await this.prisma.withRlsContext(actor, (tx: Prisma.TransactionClient) => this.verificarEmpresa(tx, empresaId));
     let aceptadas = 0;
@@ -134,6 +136,12 @@ export class TrabajadoresService {
     const trabajador = await tx.trabajador.findUnique({ where: { id }, include: DETALLE });
     if (!trabajador) throw new NotFoundException('El trabajador no existe.');
     return trabajador;
+  }
+
+  private autorizarEmpresa(actor: JwtPayload, empresaId: string) {
+    if (actor.rol !== RolUsuario.SUPER_ADMIN && (!actor.empresaId || actor.empresaId !== empresaId)) {
+      throw new ForbiddenException('Solo puedes gestionar trabajadores de tu empresa.');
+    }
   }
 
   private async verificarEmpresa(tx: Prisma.TransactionClient, id: string) {

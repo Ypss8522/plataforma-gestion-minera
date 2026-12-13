@@ -129,9 +129,9 @@ suite('SCRUM-32 autorización de carga por HTTP y RLS', () => {
   it.each([
     ['TRABAJADOR', empresaId, titularId, ajenoId, 403, 'CARGA_DOCUMENTO_NO_AUTORIZADA'],
     ['TRABAJADOR', empresaId, inexistenteId, inexistenteId, 404, 'TRABAJADOR_NO_ENCONTRADO'],
-    ['RRHH', empresaId, null, ajenoId, 403, 'CARGA_DOCUMENTO_NO_AUTORIZADA'],
+    ['RRHH', empresaId, null, ajenoId, 404, 'TRABAJADOR_NO_ENCONTRADO'],
     ['RRHH', null, null, titularId, 403, 'CARGA_DOCUMENTO_NO_AUTORIZADA'],
-    ['OPERACIONES', empresaId, null, ajenoId, 403, 'CARGA_DOCUMENTO_NO_AUTORIZADA'],
+    ['OPERACIONES', empresaId, null, ajenoId, 404, 'TRABAJADOR_NO_ENCONTRADO'],
     ['OPERACIONES', null, null, titularId, 403, 'CARGA_DOCUMENTO_NO_AUTORIZADA'],
     ['GERENCIA', empresaId, null, titularId, 403, 'ROL_NO_AUTORIZADO'],
     ['SUPER_ADMIN', null, null, inexistenteId, 404, 'TRABAJADOR_NO_ENCONTRADO'],

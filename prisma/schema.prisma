@@ -61,6 +61,8 @@ model Empresa {
   trabajadores Trabajador[]
   usuarios     Usuario[]
   mineras      EmpresaMinera[]
+  frentes      FrenteTrabajo[]
+  convoyes     Convoy[]
 
   @@map("empresa")
 }
@@ -272,6 +274,10 @@ model FrenteTrabajo {
   miembros       FrenteTrabajoMiembro[]
   requerimientos FrenteTrabajoRequerimiento[]
 
+  empresaId String? @map("empresa_id")
+  empresa   Empresa? @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+
+  @@index([empresaId])
   @@map("frente_trabajo")
 }
 
@@ -313,13 +319,17 @@ model FrenteTrabajoMiembro {
 
 model Convoy {
   id       String @id @default(uuid())
-  codigo   String @unique
+  codigo   String
   mineraId String @map("minera_id")
   estado   String @default("ACTIVO")
 
   minera   Minera          @relation(fields: [mineraId], references: [id])
   miembros ConvoyMiembro[]
 
+  empresaId String? @map("empresa_id")
+  empresa   Empresa? @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+
+  @@unique([empresaId, codigo])
   @@map("convoy")
 }
 

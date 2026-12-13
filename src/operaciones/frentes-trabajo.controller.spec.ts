@@ -62,18 +62,18 @@ describe('OperacionesController - Frentes de Trabajo (SCRUM-18)', () => {
     };
     mockService.crearFrenteTrabajo.mockResolvedValue({ id: 'frente-1', ...dto });
 
-    const res = await controller.crearFrenteTrabajo(dto);
+    const res = await controller.crearFrenteTrabajo(dto, actorRls);
     expect(res.id).toBe('frente-1');
-    expect(service.crearFrenteTrabajo).toHaveBeenCalledWith(dto);
+    expect(service.crearFrenteTrabajo).toHaveBeenCalledWith(dto, actorRls);
   });
 
   it('debe listar frentes de trabajo con filtros', async () => {
     const filtros = { estado: EstadoFrenteTrabajo.ACTIVO };
     mockService.listarFrentesTrabajo.mockResolvedValue([{ id: 'frente-1', estado: EstadoFrenteTrabajo.ACTIVO }]);
 
-    const res = await controller.listarFrentesTrabajo(filtros);
+    const res = await controller.listarFrentesTrabajo(filtros, actorRls);
     expect(res).toHaveLength(1);
-    expect(service.listarFrentesTrabajo).toHaveBeenCalledWith(filtros);
+    expect(service.listarFrentesTrabajo).toHaveBeenCalledWith(filtros, actorRls);
   });
 
   it('debe obtener un frente de trabajo por ID', async () => {
@@ -88,17 +88,17 @@ describe('OperacionesController - Frentes de Trabajo (SCRUM-18)', () => {
     const dto: ActualizarFrenteTrabajoDto = { nombre: 'Frente Actualizado' };
     mockService.actualizarFrenteTrabajo.mockResolvedValue({ id: 'frente-1', nombre: 'Frente Actualizado' });
 
-    const res = await controller.actualizarFrenteTrabajo('frente-1', dto);
+    const res = await controller.actualizarFrenteTrabajo('frente-1', dto, actorRls);
     expect(res.nombre).toBe('Frente Actualizado');
-    expect(service.actualizarFrenteTrabajo).toHaveBeenCalledWith('frente-1', dto);
+    expect(service.actualizarFrenteTrabajo).toHaveBeenCalledWith('frente-1', dto, actorRls);
   });
 
   it('debe eliminar un frente de trabajo', async () => {
     mockService.eliminarFrenteTrabajo.mockResolvedValue({ success: true, message: 'ok' });
 
-    const res = await controller.eliminarFrenteTrabajo('frente-1');
+    const res = await controller.eliminarFrenteTrabajo('frente-1', actorRls);
     expect(res.success).toBe(true);
-    expect(service.eliminarFrenteTrabajo).toHaveBeenCalledWith('frente-1');
+    expect(service.eliminarFrenteTrabajo).toHaveBeenCalledWith('frente-1', actorRls);
   });
 
   it('debe listar miembros de un frente', async () => {
@@ -134,9 +134,9 @@ describe('OperacionesController - Frentes de Trabajo (SCRUM-18)', () => {
   it('debe remover miembro de un frente', async () => {
     mockService.removerMiembroFrente.mockResolvedValue({ success: true });
 
-    const res = await controller.removerMiembro('frente-1', 'm-1');
+    const res = await controller.removerMiembro('frente-1', 'm-1', actorRls);
     expect(res.success).toBe(true);
-    expect(service.removerMiembroFrente).toHaveBeenCalledWith('frente-1', 'm-1');
+    expect(service.removerMiembroFrente).toHaveBeenCalledWith('frente-1', 'm-1', actorRls);
   });
 
   it('debe obtener historial de overrides de un frente', async () => {
