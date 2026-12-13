@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma, RolUsuario } from '@prisma/client';
 import { JwtPayload } from '../common/decorators/current-user.decorator';
 import { AvisosVencimientoService } from '../notificaciones/avisos-vencimiento.service';
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
@@ -22,11 +22,24 @@ export class AcreditacionService {
   ) {}
 
   async crearDocumento(dto: CrearDocumentoDto, actor: JwtPayload) {
-    if (actor.rol === 'TRABAJADOR' && actor.trabajadorId !== dto.trabajadorId) {
-      throw new ForbiddenException('Solo puedes cargar tus propios documentos.');
+    const limitadoAEmpresa = actor.rol === RolUsuario.RRHH || actor.rol === RolUsuario.OPERACIONES;
+    const titular = actor.rol === RolUsuario.TRABAJADOR && actor.trabajadorId === dto.trabajadorId;
+    if (!(titular || actor.rol === RolUsuario.SUPER_ADMIN || (limitadoAEmpresa && actor.empresaId))) {
+      throw this.cargaDenegada();
     }
-    const tipo = await this.prisma.withRlsContext(actor, (tx: Prisma.TransactionClient) =>
-      tx.documentoTipo.findUnique({ where: { id: dto.documentoTipoId } }));
+    const tipo = await this.prisma.withRlsContext(actor, async (tx) => {
+      const trabajador = await tx.trabajador.findUnique({
+        where: { id: dto.trabajadorId },
+        select: { empresaId: true },
+      });
+      if (!trabajador) {
+        throw new NotFoundException({
+          error: { code: 'TRABAJADOR_NO_ENCONTRADO', message: 'El trabajador indicado no existe.' },
+        });
+      }
+      if (limitadoAEmpresa && trabajador.empresaId !== actor.empresaId) throw this.cargaDenegada();
+      return tx.documentoTipo.findUnique({ where: { id: dto.documentoTipoId } });
+    });
     if (!tipo) {
       throw new NotFoundException({
         error: { code: 'DOCUMENTO_TIPO_NO_EXISTE', message: 'Tipo de documento inválido.' },
@@ -83,6 +96,12 @@ export class AcreditacionService {
       archivoUrl: signedUrl,
       mensaje: 'Documento registrado y almacenado correctamente',
     };
+  }
+
+  private cargaDenegada() {
+    return new ForbiddenException({
+      error: { code: 'CARGA_DOCUMENTO_NO_AUTORIZADA', message: 'No tienes permiso para cargar documentos en este expediente.' },
+    });
   }
 
   private validarArchivo(base64: string, mimeType: string) {
