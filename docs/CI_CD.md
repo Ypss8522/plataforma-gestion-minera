@@ -71,9 +71,9 @@ El comando de Render es `npm run prisma:migrate:deploy && npm run start:prod`. C
 
 Una migración larga retrasa tanto la apertura del puerto como la respuesta de `/api/v1/health` y puede hacer que Render declare fallido el despliegue. Para cambios de gran volumen, planifica una ejecución controlada antes del despliegue o una etapa de predeploy si el plan la admite. Tras un fallo, revisa los logs de Prisma y el estado de las migraciones antes de reintentar. [Flujo de despliegue de Render](https://render.com/docs/deploys)
 
-### 4. Aplicar RLS la primera vez (manual)
+### 4. Verificar RLS después de migrar
 ```bash
-psql "$DIRECT_URL" -f prisma/rls-policies.sql
+psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f prisma/rls-policies.sql
 ```
 
 ### 4.1 Cargar datos semilla (manual)
@@ -84,7 +84,7 @@ npm run prisma:seed
 ### 4.2 Checklist de base de datos
 - [ ] Blueprint aplicado (instancia existe, vacía).
 - [ ] `prisma migrate deploy` corrió en el primer deploy (tablas existen).
-- [ ] RLS aplicado manualmente.
+- [ ] Políticas RLS instaladas por las migraciones y verificadas.
 - [ ] Seed corrido manualmente.
 - [ ] Probar el endpoint de salud después de las migraciones.
 

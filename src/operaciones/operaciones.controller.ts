@@ -53,14 +53,14 @@ export class OperacionesController {
   // Ruta estática declarada antes de :id para evitar colisión de enrutamiento
   @Get('frentes-trabajo/reporte-deficit')
   @Roles(RolUsuario.OPERACIONES, RolUsuario.RRHH, RolUsuario.GERENCIA, RolUsuario.SUPER_ADMIN)
-  async obtenerReporteDeficitFrentes(@Query() query: ReporteDeficitFrentesQueryDto) {
-    return this.operacionesService.obtenerReporteDeficitFrentes(query);
+  async obtenerReporteDeficitFrentes(@Query() query: ReporteDeficitFrentesQueryDto, @CurrentUser() actor: JwtPayload) {
+    return this.operacionesService.obtenerReporteDeficitFrentes(query, actor);
   }
 
   @Get('frentes-trabajo/:id')
   @Roles(RolUsuario.OPERACIONES, RolUsuario.RRHH, RolUsuario.GERENCIA, RolUsuario.SUPER_ADMIN)
-  async obtenerFrenteTrabajo(@Param('id') id: string) {
-    return this.operacionesService.obtenerFrenteTrabajo(id);
+  async obtenerFrenteTrabajo(@Param('id') id: string, @CurrentUser() actor: JwtPayload) {
+    return this.operacionesService.obtenerFrenteTrabajo(id, actor);
   }
 
   @Patch('frentes-trabajo/:id')
@@ -84,8 +84,8 @@ export class OperacionesController {
 
   @Get('frentes-trabajo/:id/miembros')
   @Roles(RolUsuario.OPERACIONES, RolUsuario.RRHH, RolUsuario.GERENCIA, RolUsuario.SUPER_ADMIN)
-  async listarMiembrosFrente(@Param('id') frenteTrabajoId: string) {
-    return this.operacionesService.listarMiembrosFrente(frenteTrabajoId);
+  async listarMiembrosFrente(@Param('id') frenteTrabajoId: string, @CurrentUser() actor: JwtPayload) {
+    return this.operacionesService.listarMiembrosFrente(frenteTrabajoId, actor);
   }
 
   @Post('frentes-trabajo/:id/miembros')
@@ -105,8 +105,9 @@ export class OperacionesController {
     @Param('id') frenteTrabajoId: string,
     @Param('miembroId') miembroId: string,
     @Body() dto: ActualizarMiembroDto,
+    @CurrentUser() actor: JwtPayload,
   ) {
-    return this.operacionesService.actualizarMiembroFrente(frenteTrabajoId, miembroId, dto);
+    return this.operacionesService.actualizarMiembroFrente(frenteTrabajoId, miembroId, dto, actor);
   }
 
   @Delete('frentes-trabajo/:id/miembros/:miembroId')
@@ -124,8 +125,8 @@ export class OperacionesController {
 
   @Get('frentes-trabajo/:id/overrides')
   @Roles(RolUsuario.OPERACIONES, RolUsuario.RRHH, RolUsuario.GERENCIA, RolUsuario.SUPER_ADMIN)
-  async obtenerHistorialOverrides(@Param('id') frenteTrabajoId: string) {
-    return this.operacionesService.obtenerHistorialOverrides(frenteTrabajoId);
+  async obtenerHistorialOverrides(@Param('id') frenteTrabajoId: string, @CurrentUser() actor: JwtPayload) {
+    return this.operacionesService.obtenerHistorialOverrides(frenteTrabajoId, actor);
   }
 
   // ----------------------------------------------------
@@ -176,8 +177,9 @@ export class OperacionesController {
   async obtenerReporteDeficitFrente(
     @Param('id') frenteTrabajoId: string,
     @Query() query: ReporteDeficitQueryDto,
+    @CurrentUser() actor: JwtPayload,
   ) {
-    return this.operacionesService.obtenerReporteDeficitFrente(frenteTrabajoId, query);
+    return this.operacionesService.obtenerReporteDeficitFrente(frenteTrabajoId, query, actor);
   }
 
   // ----------------------------------------------------
@@ -189,8 +191,9 @@ export class OperacionesController {
   async buscarPorCompetencia(
     @Query('tag') tag: string | string[],
     @Query('mineraId') mineraId: string,
-    @Query('soloDisponibles100') soloDisponibles100 = 'true',
-    @Query('cantidadRequerida') cantidadRequerida?: string,
+    @Query('soloDisponibles100') soloDisponibles100: string | undefined,
+    @Query('cantidadRequerida') cantidadRequerida: string | undefined,
+    @CurrentUser() actor: JwtPayload,
   ) {
     const tags = Array.isArray(tag) ? tag : [tag];
     return this.operacionesService.buscarPorCompetencia({
@@ -198,6 +201,6 @@ export class OperacionesController {
       mineraId,
       soloDisponibles100: soloDisponibles100 !== 'false',
       cantidadRequerida: cantidadRequerida ? parseInt(cantidadRequerida, 10) : undefined,
-    });
+    }, actor);
   }
 }

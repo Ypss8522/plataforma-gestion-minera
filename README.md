@@ -41,8 +41,8 @@ docker compose up -d
 npm run prisma:generate
 npm run prisma:migrate
 
-# 5. Aplicar las políticas RLS (Prisma no las gestiona nativamente)
-psql "$DATABASE_URL" -f prisma/rls-policies.sql
+# 5. Verificar las políticas RLS instaladas por las migraciones
+psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f prisma/rls-policies.sql
 
 # 6. Cargar datos semilla (mineras Antapacay/Las Bambas, tags, matriz de requisitos)
 npm run prisma:seed
@@ -72,7 +72,7 @@ API disponible en `http://localhost:3000/api/v1`.
 3. **JwtAuthGuard global** — todo endpoint requiere JWT válido salvo `@Public()`.
 4. **RolesGuard** — RBAC declarativo vía `@Roles(...)`.
 5. **MobileSelfAccessGuard** — bloquea cualquier intento de un TRABAJADOR de leer datos de otro trabajador.
-6. **Row-Level Security en Postgres** (`prisma/rls-policies.sql`) — defensa en profundidad.
+6. **Row-Level Security en Postgres** mediante migraciones versionadas. [Políticas y verificación](docs/SEGURIDAD_BD.md).
 7. **Rate limiting** — global (100 req/min) y reforzado en `/auth/login` (5 intentos/min).
 8. **bcrypt** para hash de contraseñas.
 9. **Storage (Cloudflare R2)** — URLs firmadas de 5 min, validación de magic bytes (no solo mimeType declarado), nombres de archivo con UUID (no predecibles), fail-fast si faltan variables de entorno.

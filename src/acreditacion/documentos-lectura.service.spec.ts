@@ -32,7 +32,7 @@ describe('DocumentosLecturaService (SCRUM-11)', () => {
     firmar = jest.fn().mockResolvedValue(URL_FIRMADA);
 
     const prisma = {
-      documento: { findFirst },
+      withRlsContext: jest.fn((_actor, ejecutar) => ejecutar({ documento: { findFirst } })),
       auditoriaLog: { create: auditoriaCreate },
     } as unknown as PrismaService;
     const storage = {

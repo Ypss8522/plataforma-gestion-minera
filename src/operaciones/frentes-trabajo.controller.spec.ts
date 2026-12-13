@@ -8,6 +8,8 @@ import { ActualizarFrenteTrabajoDto } from './dto/actualizar-frente-trabajo.dto'
 import { ActualizarMiembroDto } from './dto/actualizar-miembro.dto';
 import { JwtPayload } from '../common/decorators/current-user.decorator';
 
+const actorRls = { usuarioId: 'u-rls', email: 'rrhh@example.test', rol: 'RRHH', empresaId: null, trabajadorId: null };
+
 describe('OperacionesController - Frentes de Trabajo (SCRUM-18)', () => {
   let controller: OperacionesController;
   let service: jest.Mocked<OperacionesService>;
@@ -77,9 +79,9 @@ describe('OperacionesController - Frentes de Trabajo (SCRUM-18)', () => {
   it('debe obtener un frente de trabajo por ID', async () => {
     mockService.obtenerFrenteTrabajo.mockResolvedValue({ id: 'frente-1' });
 
-    const res = await controller.obtenerFrenteTrabajo('frente-1');
+    const res = await controller.obtenerFrenteTrabajo('frente-1', actorRls);
     expect(res.id).toBe('frente-1');
-    expect(service.obtenerFrenteTrabajo).toHaveBeenCalledWith('frente-1');
+    expect(service.obtenerFrenteTrabajo).toHaveBeenCalledWith('frente-1', actorRls);
   });
 
   it('debe actualizar un frente de trabajo', async () => {
@@ -102,9 +104,9 @@ describe('OperacionesController - Frentes de Trabajo (SCRUM-18)', () => {
   it('debe listar miembros de un frente', async () => {
     mockService.listarMiembrosFrente.mockResolvedValue([{ id: 'm-1' }]);
 
-    const res = await controller.listarMiembrosFrente('frente-1');
+    const res = await controller.listarMiembrosFrente('frente-1', actorRls);
     expect(res).toHaveLength(1);
-    expect(service.listarMiembrosFrente).toHaveBeenCalledWith('frente-1');
+    expect(service.listarMiembrosFrente).toHaveBeenCalledWith('frente-1', actorRls);
   });
 
   it('debe agregar miembro delegando al servicio con actor', async () => {
@@ -124,9 +126,9 @@ describe('OperacionesController - Frentes de Trabajo (SCRUM-18)', () => {
     const dto: ActualizarMiembroDto = { tipoAsignacion: TipoAsignacion.INTERMITENTE };
     mockService.actualizarMiembroFrente.mockResolvedValue({ id: 'm-1', tipoAsignacion: TipoAsignacion.INTERMITENTE });
 
-    const res = await controller.actualizarMiembro('frente-1', 'm-1', dto);
+    const res = await controller.actualizarMiembro('frente-1', 'm-1', dto, actorRls);
     expect(res.tipoAsignacion).toBe(TipoAsignacion.INTERMITENTE);
-    expect(service.actualizarMiembroFrente).toHaveBeenCalledWith('frente-1', 'm-1', dto);
+    expect(service.actualizarMiembroFrente).toHaveBeenCalledWith('frente-1', 'm-1', dto, actorRls);
   });
 
   it('debe remover miembro de un frente', async () => {
@@ -140,8 +142,8 @@ describe('OperacionesController - Frentes de Trabajo (SCRUM-18)', () => {
   it('debe obtener historial de overrides de un frente', async () => {
     mockService.obtenerHistorialOverrides.mockResolvedValue({ frenteTrabajoId: 'frente-1', totalOverrides: 0, overrides: [] });
 
-    const res = await controller.obtenerHistorialOverrides('frente-1');
+    const res = await controller.obtenerHistorialOverrides('frente-1', actorRls);
     expect(res.frenteTrabajoId).toBe('frente-1');
-    expect(service.obtenerHistorialOverrides).toHaveBeenCalledWith('frente-1');
+    expect(service.obtenerHistorialOverrides).toHaveBeenCalledWith('frente-1', actorRls);
   });
 });

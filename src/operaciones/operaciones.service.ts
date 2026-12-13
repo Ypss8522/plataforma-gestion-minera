@@ -101,40 +101,42 @@ export class OperacionesService {
     });
   }
 
-  async obtenerFrenteTrabajo(id: string) {
-    const frente = await this.prisma.frenteTrabajo.findUnique({
-      where: { id },
-      include: {
-        minera: { select: { id: true, nombre: true } },
-        requerimientos: {
-          include: {
-            tag: { select: { id: true, nombre: true, categoria: true } },
+  async obtenerFrenteTrabajo(id: string, actor: JwtPayload) {
+    return this.prisma.withRlsContext(actor, async (tx) => {
+      const frente = await tx.frenteTrabajo.findUnique({
+        where: { id },
+        include: {
+          minera: { select: { id: true, nombre: true } },
+          requerimientos: {
+            include: {
+              tag: { select: { id: true, nombre: true, categoria: true } },
+            },
+            orderBy: { createdAt: 'asc' },
           },
-          orderBy: { createdAt: 'asc' },
-        },
-        miembros: {
-          include: {
-            trabajador: {
-              select: {
-                id: true,
-                nombres: true,
-                apellidos: true,
-                dni: true,
+          miembros: {
+            include: {
+              trabajador: {
+                select: {
+                  id: true,
+                  nombres: true,
+                  apellidos: true,
+                  dni: true,
+                },
               },
             },
+            orderBy: { asignadoEn: 'asc' },
           },
-          orderBy: { asignadoEn: 'asc' },
         },
-      },
-    });
-
-    if (!frente) {
-      throw new NotFoundException({
-        error: { code: 'FRENTE_NO_ENCONTRADO', message: 'El frente de trabajo no existe.' },
       });
-    }
 
-    return frente;
+      if (!frente) {
+        throw new NotFoundException({
+          error: { code: 'FRENTE_NO_ENCONTRADO', message: 'El frente de trabajo no existe.' },
+        });
+      }
+
+      return frente;
+    });
   }
 
   async actualizarFrenteTrabajo(id: string, dto: ActualizarFrenteTrabajoDto) {
@@ -202,27 +204,29 @@ export class OperacionesService {
   // GESTIÓN DE MIEMBROS Y ASIGNACIONES
   // ----------------------------------------------------
 
-  async listarMiembrosFrente(frenteTrabajoId: string) {
-    const frente = await this.prisma.frenteTrabajo.findUnique({ where: { id: frenteTrabajoId } });
-    if (!frente) {
-      throw new NotFoundException({
-        error: { code: 'FRENTE_NO_ENCONTRADO', message: 'El frente de trabajo no existe.' },
-      });
-    }
+  async listarMiembrosFrente(frenteTrabajoId: string, actor: JwtPayload) {
+    return this.prisma.withRlsContext(actor, async (tx) => {
+      const frente = await tx.frenteTrabajo.findUnique({ where: { id: frenteTrabajoId } });
+      if (!frente) {
+        throw new NotFoundException({
+          error: { code: 'FRENTE_NO_ENCONTRADO', message: 'El frente de trabajo no existe.' },
+        });
+      }
 
-    return this.prisma.frenteTrabajoMiembro.findMany({
-      where: { frenteTrabajoId },
-      include: {
-        trabajador: {
-          select: {
-            id: true,
-            nombres: true,
-            apellidos: true,
-            dni: true,
+      return tx.frenteTrabajoMiembro.findMany({
+        where: { frenteTrabajoId },
+        include: {
+          trabajador: {
+            select: {
+              id: true,
+              nombres: true,
+              apellidos: true,
+              dni: true,
+            },
           },
         },
-      },
-      orderBy: { asignadoEn: 'asc' },
+        orderBy: { asignadoEn: 'asc' },
+      });
     });
   }
 
@@ -230,53 +234,56 @@ export class OperacionesService {
     frenteTrabajoId: string,
     miembroId: string,
     dto: ActualizarMiembroDto,
+    actor: JwtPayload,
   ) {
-    const miembro = await this.prisma.frenteTrabajoMiembro.findFirst({
-      where: { id: miembroId, frenteTrabajoId },
-    });
-
-    if (!miembro) {
-      throw new NotFoundException({
-        error: { code: 'MIEMBRO_NO_ENCONTRADO', message: 'El miembro no existe en este frente de trabajo.' },
-      });
-    }
-
-    // Regla: Un solo líder por frente
-    if (dto.rolEnFrente === RolEnFrente.LIDER && miembro.rolEnFrente !== RolEnFrente.LIDER) {
-      const liderExistente = await this.prisma.frenteTrabajoMiembro.findFirst({
-        where: {
-          frenteTrabajoId,
-          rolEnFrente: RolEnFrente.LIDER,
-          id: { not: miembroId },
-        },
+    return this.prisma.withRlsContext(actor, async (tx) => {
+      const miembro = await tx.frenteTrabajoMiembro.findFirst({
+        where: { id: miembroId, frenteTrabajoId },
       });
 
-      if (liderExistente) {
-        throw new ConflictException({
-          error: {
-            code: 'LIDER_YA_EXISTE',
-            message: 'El frente de trabajo ya cuenta con un líder asignado. Solo se permite un líder por frente.',
-          },
+      if (!miembro) {
+        throw new NotFoundException({
+          error: { code: 'MIEMBRO_NO_ENCONTRADO', message: 'El miembro no existe en este frente de trabajo.' },
         });
       }
-    }
 
-    return this.prisma.frenteTrabajoMiembro.update({
-      where: { id: miembroId },
-      data: {
-        ...(dto.rolEnFrente && { rolEnFrente: dto.rolEnFrente }),
-        ...(dto.tipoAsignacion && { tipoAsignacion: dto.tipoAsignacion }),
-      },
-      include: {
-        trabajador: {
-          select: {
-            id: true,
-            nombres: true,
-            apellidos: true,
-            dni: true,
+      // Regla: Un solo líder por frente
+      if (dto.rolEnFrente === RolEnFrente.LIDER && miembro.rolEnFrente !== RolEnFrente.LIDER) {
+        const liderExistente = await tx.frenteTrabajoMiembro.findFirst({
+          where: {
+            frenteTrabajoId,
+            rolEnFrente: RolEnFrente.LIDER,
+            id: { not: miembroId },
+          },
+        });
+
+        if (liderExistente) {
+          throw new ConflictException({
+            error: {
+              code: 'LIDER_YA_EXISTE',
+              message: 'El frente de trabajo ya cuenta con un líder asignado. Solo se permite un líder por frente.',
+            },
+          });
+        }
+      }
+
+      return tx.frenteTrabajoMiembro.update({
+        where: { id: miembroId },
+        data: {
+          ...(dto.rolEnFrente && { rolEnFrente: dto.rolEnFrente }),
+          ...(dto.tipoAsignacion && { tipoAsignacion: dto.tipoAsignacion }),
+        },
+        include: {
+          trabajador: {
+            select: {
+              id: true,
+              nombres: true,
+              apellidos: true,
+              dni: true,
+            },
           },
         },
-      },
+      });
     });
   }
 
@@ -295,46 +302,48 @@ export class OperacionesService {
     return { success: true, message: 'Miembro removido exitosamente del frente de trabajo.' };
   }
 
-  async obtenerHistorialOverrides(frenteTrabajoId: string) {
-    const frente = await this.prisma.frenteTrabajo.findUnique({ where: { id: frenteTrabajoId } });
-    if (!frente) {
-      throw new NotFoundException({
-        error: { code: 'FRENTE_NO_ENCONTRADO', message: 'El frente de trabajo no existe.' },
-      });
-    }
+  async obtenerHistorialOverrides(frenteTrabajoId: string, actor: JwtPayload) {
+    return this.prisma.withRlsContext(actor, async (tx) => {
+      const frente = await tx.frenteTrabajo.findUnique({ where: { id: frenteTrabajoId } });
+      if (!frente) {
+        throw new NotFoundException({
+          error: { code: 'FRENTE_NO_ENCONTRADO', message: 'El frente de trabajo no existe.' },
+        });
+      }
 
-    const miembrosConOverride = await this.prisma.frenteTrabajoMiembro.findMany({
-      where: {
-        frenteTrabajoId,
-        fueOverride: true,
-      },
-      include: {
-        trabajador: {
-          select: {
-            id: true,
-            nombres: true,
-            apellidos: true,
-            dni: true,
+      const miembrosConOverride = await tx.frenteTrabajoMiembro.findMany({
+        where: {
+          frenteTrabajoId,
+          fueOverride: true,
+        },
+        include: {
+          trabajador: {
+            select: {
+              id: true,
+              nombres: true,
+              apellidos: true,
+              dni: true,
+            },
           },
         },
-      },
-      orderBy: { asignadoEn: 'desc' },
-    });
+        orderBy: { asignadoEn: 'desc' },
+      });
 
-    return {
-      frenteTrabajoId,
-      frenteNombre: frente.nombre,
-      totalOverrides: miembrosConOverride.length,
-      overrides: miembrosConOverride.map((m) => ({
-        miembroId: m.id,
-        trabajador: m.trabajador,
-        rolEnFrente: m.rolEnFrente,
-        tipoAsignacion: m.tipoAsignacion,
-        asignadoEn: m.asignadoEn,
-        overridePor: m.overridePor,
-        overrideMotivo: m.overrideMotivo,
-      })),
-    };
+      return {
+        frenteTrabajoId,
+        frenteNombre: frente.nombre,
+        totalOverrides: miembrosConOverride.length,
+        overrides: miembrosConOverride.map((m) => ({
+          miembroId: m.id,
+          trabajador: m.trabajador,
+          rolEnFrente: m.rolEnFrente,
+          tipoAsignacion: m.tipoAsignacion,
+          asignadoEn: m.asignadoEn,
+          overridePor: m.overridePor,
+          overrideMotivo: m.overrideMotivo,
+        })),
+      };
+    });
   }
 
   // ----------------------------------------------------
@@ -461,40 +470,44 @@ export class OperacionesService {
     return { success: true, message: 'Requerimiento eliminado correctamente del frente de trabajo.' };
   }
 
-  async obtenerReporteDeficitFrente(frenteTrabajoId: string, query?: ReporteDeficitQueryDto) {
-    const frente = await this.prisma.frenteTrabajo.findUnique({
-      where: { id: frenteTrabajoId },
-      include: this.includeFrenteParaDeficit(),
-    });
-
-    if (!frente) {
-      throw new NotFoundException({
-        error: { code: 'FRENTE_NO_ENCONTRADO', message: 'El frente de trabajo no existe.' },
+  async obtenerReporteDeficitFrente(frenteTrabajoId: string, query: ReporteDeficitQueryDto | undefined, actor: JwtPayload) {
+    return this.prisma.withRlsContext(actor, async (tx) => {
+      const frente = await tx.frenteTrabajo.findUnique({
+        where: { id: frenteTrabajoId },
+        include: this.includeFrenteParaDeficit(),
       });
-    }
 
-    return calcularReporteDeficitFrente(frente, query?.soloAl100 ?? true);
+      if (!frente) {
+        throw new NotFoundException({
+          error: { code: 'FRENTE_NO_ENCONTRADO', message: 'El frente de trabajo no existe.' },
+        });
+      }
+
+      return calcularReporteDeficitFrente(frente, query?.soloAl100 ?? true);
+    });
   }
 
-  async obtenerReporteDeficitFrentes(filtros?: ReporteDeficitFrentesQueryDto) {
-    const where: Record<string, unknown> = {};
-    if (filtros?.mineraId) {
-      where.mineraId = filtros.mineraId;
-    }
-    if (filtros?.estado) {
-      where.estado = filtros.estado;
-    }
+  async obtenerReporteDeficitFrentes(filtros: ReporteDeficitFrentesQueryDto | undefined, actor: JwtPayload) {
+    return this.prisma.withRlsContext(actor, async (tx) => {
+      const where: Record<string, unknown> = {};
+      if (filtros?.mineraId) {
+        where.mineraId = filtros.mineraId;
+      }
+      if (filtros?.estado) {
+        where.estado = filtros.estado;
+      }
 
-    const frentes = await this.prisma.frenteTrabajo.findMany({
-      where,
-      orderBy: { fechaInicio: 'desc' },
-      include: this.includeFrenteParaDeficit(),
-    });
+      const frentes = await tx.frenteTrabajo.findMany({
+        where,
+        orderBy: { fechaInicio: 'desc' },
+        include: this.includeFrenteParaDeficit(),
+      });
 
-    return calcularReporteDeficitFrentes(frentes, {
-      mineraId: filtros?.mineraId,
-      estado: filtros?.estado,
-      soloAl100: filtros?.soloAl100 ?? true,
+      return calcularReporteDeficitFrentes(frentes, {
+        mineraId: filtros?.mineraId,
+        estado: filtros?.estado,
+        soloAl100: filtros?.soloAl100 ?? true,
+      });
     });
   }
 
@@ -586,35 +599,37 @@ export class OperacionesService {
     mineraId: string;
     soloDisponibles100: boolean;
     cantidadRequerida?: number;
-  }) {
-    const trabajadores = await this.prisma.trabajador.findMany({
-      where: {
-        estadoGeneral: 'ACTIVO',
-        tags: { some: { tag: { nombre: { in: params.tags } } } },
-        ...(params.soloDisponibles100 && {
-          estadosContexto: { some: { mineraId: params.mineraId, es100Porciento: true } },
-        }),
-      },
-      include: {
-        tags: { include: { tag: true } },
-        estadosContexto: { where: { mineraId: params.mineraId } },
-      },
+  }, actor: JwtPayload) {
+    return this.prisma.withRlsContext(actor, async (tx) => {
+      const trabajadores = await tx.trabajador.findMany({
+        where: {
+          estadoGeneral: 'ACTIVO',
+          tags: { some: { tag: { nombre: { in: params.tags } } } },
+          ...(params.soloDisponibles100 && {
+            estadosContexto: { some: { mineraId: params.mineraId, es100Porciento: true } },
+          }),
+        },
+        include: {
+          tags: { include: { tag: true } },
+          estadosContexto: { where: { mineraId: params.mineraId } },
+        },
+      });
+
+      const resultado = trabajadores.map((t) => ({
+        id: t.id,
+        apellidosNombres: `${t.apellidos}, ${t.nombres}`,
+        tags: t.tags.map((tt) => tt.tag.nombre),
+        es100Porciento: t.estadosContexto[0]?.es100Porciento ?? false,
+      }));
+
+      return {
+        criterio: params,
+        cantidadRequerida: params.cantidadRequerida ?? null,
+        cantidadEncontrada: resultado.length,
+        deficit: params.cantidadRequerida ? Math.max(params.cantidadRequerida - resultado.length, 0) : null,
+        trabajadores: resultado,
+      };
     });
-
-    const resultado = trabajadores.map((t) => ({
-      id: t.id,
-      apellidosNombres: `${t.apellidos}, ${t.nombres}`,
-      tags: t.tags.map((tt) => tt.tag.nombre),
-      es100Porciento: t.estadosContexto[0]?.es100Porciento ?? false,
-    }));
-
-    return {
-      criterio: params,
-      cantidadRequerida: params.cantidadRequerida ?? null,
-      cantidadEncontrada: resultado.length,
-      deficit: params.cantidadRequerida ? Math.max(params.cantidadRequerida - resultado.length, 0) : null,
-      trabajadores: resultado,
-    };
   }
 
   async agregarMiembro(frenteTrabajoId: string, dto: AgregarMiembroDto, actor: JwtPayload) {
