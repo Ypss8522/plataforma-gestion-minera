@@ -7,6 +7,8 @@ import { CrearFrenteTrabajoDto } from './dto/crear-frente-trabajo.dto';
 import { ActualizarFrenteTrabajoDto } from './dto/actualizar-frente-trabajo.dto';
 import { ActualizarMiembroDto } from './dto/actualizar-miembro.dto';
 
+const actorRls = { usuarioId: 'u-rls', email: 'rrhh@example.test', rol: 'RRHH', empresaId: null, trabajadorId: null };
+
 describe('OperacionesService - Frentes de Trabajo y Miembros (SCRUM-18)', () => {
   let service: OperacionesService;
   let prismaMock: any;
@@ -36,6 +38,7 @@ describe('OperacionesService - Frentes de Trabajo y Miembros (SCRUM-18)', () => 
 
   beforeEach(() => {
     prismaMock = {
+      withRlsContext: jest.fn((_actor, ejecutar) => ejecutar(prismaMock)),
       minera: {
         findUnique: jest.fn().mockResolvedValue(mockMinera),
       },
@@ -136,7 +139,7 @@ describe('OperacionesService - Frentes de Trabajo y Miembros (SCRUM-18)', () => 
         miembros: [],
       });
 
-      const res = await service.obtenerFrenteTrabajo(frenteId);
+      const res = await service.obtenerFrenteTrabajo(frenteId, actorRls);
       expect(res.id).toBe(frenteId);
       expect(prismaMock.frenteTrabajo.findUnique).toHaveBeenCalledWith(
         expect.objectContaining({ where: { id: frenteId } }),
@@ -146,7 +149,7 @@ describe('OperacionesService - Frentes de Trabajo y Miembros (SCRUM-18)', () => 
     it('obtenerFrenteTrabajo lanza NotFoundException si no existe', async () => {
       prismaMock.frenteTrabajo.findUnique.mockResolvedValue(null);
 
-      await expect(service.obtenerFrenteTrabajo('id-inexistente')).rejects.toThrow(NotFoundException);
+      await expect(service.obtenerFrenteTrabajo('id-inexistente', actorRls)).rejects.toThrow(NotFoundException);
     });
 
     it('actualizarFrenteTrabajo modifica datos y estado (ej. de ACTIVO a CERRADO)', async () => {
@@ -197,7 +200,7 @@ describe('OperacionesService - Frentes de Trabajo y Miembros (SCRUM-18)', () => 
         { id: miembroId1, rolEnFrente: RolEnFrente.LIDER, tipoAsignacion: TipoAsignacion.FIJO },
       ]);
 
-      const res = await service.listarMiembrosFrente(frenteId);
+      const res = await service.listarMiembrosFrente(frenteId, actorRls);
       expect(res).toHaveLength(1);
       expect(prismaMock.frenteTrabajoMiembro.findMany).toHaveBeenCalledWith(
         expect.objectContaining({ where: { frenteTrabajoId: frenteId } }),
@@ -228,7 +231,7 @@ describe('OperacionesService - Frentes de Trabajo y Miembros (SCRUM-18)', () => 
       };
 
       await expect(
-        service.actualizarMiembroFrente(frenteId, miembroId2, dto),
+        service.actualizarMiembroFrente(frenteId, miembroId2, dto, actorRls),
       ).rejects.toThrow(ConflictException);
     });
 
@@ -251,7 +254,7 @@ describe('OperacionesService - Frentes de Trabajo y Miembros (SCRUM-18)', () => 
         tipoAsignacion: TipoAsignacion.INTERMITENTE,
       };
 
-      const res = await service.actualizarMiembroFrente(frenteId, miembroId1, dto);
+      const res = await service.actualizarMiembroFrente(frenteId, miembroId1, dto, actorRls);
       expect(res.tipoAsignacion).toBe(TipoAsignacion.INTERMITENTE);
     });
 
@@ -290,7 +293,7 @@ describe('OperacionesService - Frentes de Trabajo y Miembros (SCRUM-18)', () => 
         },
       ]);
 
-      const res = await service.obtenerHistorialOverrides(frenteId);
+      const res = await service.obtenerHistorialOverrides(frenteId, actorRls);
       expect(res.frenteTrabajoId).toBe(frenteId);
       expect(res.totalOverrides).toBe(1);
       expect(res.overrides[0].overrideMotivo).toBe('Autorizado de urgencia por parada de planta');
@@ -300,7 +303,7 @@ describe('OperacionesService - Frentes de Trabajo y Miembros (SCRUM-18)', () => 
     it('obtenerHistorialOverrides lanza NotFoundException si el frente no existe', async () => {
       prismaMock.frenteTrabajo.findUnique.mockResolvedValue(null);
 
-      await expect(service.obtenerHistorialOverrides('id-inexistente')).rejects.toThrow(
+      await expect(service.obtenerHistorialOverrides('id-inexistente', actorRls)).rejects.toThrow(
         NotFoundException,
       );
     });

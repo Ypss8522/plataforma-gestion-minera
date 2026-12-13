@@ -4,6 +4,8 @@ import { MatrizConfigService } from './matriz-config.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RecalculoEstadoService } from '../services/recalculo-estado.service';
 
+const actorRls = { usuarioId: 'u-rls', email: 'rrhh@example.test', rol: 'RRHH', empresaId: null, trabajadorId: null };
+
 describe('MatrizConfigService (SCRUM-24)', () => {
   let service: MatrizConfigService;
   let prismaMock: any;
@@ -27,6 +29,7 @@ describe('MatrizConfigService (SCRUM-24)', () => {
     };
 
     prismaMock = {
+      withRlsContext: jest.fn((_actor, ejecutar) => ejecutar(prismaMock)),
       minera: {
         findMany: jest.fn(),
         findUnique: jest.fn(),
@@ -124,7 +127,7 @@ describe('MatrizConfigService (SCRUM-24)', () => {
         _count: { empresas: 1, matrizRequisitos: 0, frentesTrabajo: 0, convoyes: 0, estadosContexto: 0 },
       });
 
-      await expect(service.eliminarMinera(mineraId)).rejects.toThrow(ConflictException);
+      await expect(service.eliminarMinera(mineraId, actorRls)).rejects.toThrow(ConflictException);
     });
   });
 
@@ -140,7 +143,7 @@ describe('MatrizConfigService (SCRUM-24)', () => {
         id: cargoId,
         _count: { matrizRequisitos: 2, estadosContexto: 0 },
       });
-      await expect(service.eliminarCargo(cargoId)).rejects.toThrow(ConflictException);
+      await expect(service.eliminarCargo(cargoId, actorRls)).rejects.toThrow(ConflictException);
     });
 
     it('crea tipo de documento y bloquea borrado si ya tiene documentos o matrices', async () => {
@@ -162,7 +165,7 @@ describe('MatrizConfigService (SCRUM-24)', () => {
         id: docTipo1,
         _count: { matrizRequisitos: 0, documentos: 3 },
       });
-      await expect(service.eliminarDocumentoTipo(docTipo1)).rejects.toThrow(ConflictException);
+      await expect(service.eliminarDocumentoTipo(docTipo1, actorRls)).rejects.toThrow(ConflictException);
     });
   });
 

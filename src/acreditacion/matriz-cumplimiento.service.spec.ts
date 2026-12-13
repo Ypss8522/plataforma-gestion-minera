@@ -35,6 +35,7 @@ describe('MatrizCumplimientoService', () => {
 
   beforeEach(async () => {
     prisma = {
+      withRlsContext: jest.fn((_actor, ejecutar) => ejecutar(prisma)),
       trabajador: { findUnique: jest.fn() },
       minera: { findUnique: jest.fn() },
       cargo: { findUnique: jest.fn() },

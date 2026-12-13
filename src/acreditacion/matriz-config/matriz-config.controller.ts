@@ -1,3 +1,4 @@
+import { CurrentUser, JwtPayload } from '../../common/decorators/current-user.decorator';
 import {
   Body,
   Controller,
@@ -72,8 +73,8 @@ export class MatrizConfigController {
 
   @Delete('mineras/:id')
   @Roles(RolUsuario.RRHH, RolUsuario.GERENCIA, RolUsuario.SUPER_ADMIN)
-  async eliminarMinera(@Param('id') id: string) {
-    return this.matrizConfigService.eliminarMinera(id);
+  async eliminarMinera(@Param('id') id: string, @CurrentUser() actor: JwtPayload) {
+    return this.matrizConfigService.eliminarMinera(id, actor);
   }
 
   // ----------------------------------------------------
@@ -107,8 +108,8 @@ export class MatrizConfigController {
 
   @Delete('cargos/:id')
   @Roles(RolUsuario.RRHH, RolUsuario.GERENCIA, RolUsuario.SUPER_ADMIN)
-  async eliminarCargo(@Param('id') id: string) {
-    return this.matrizConfigService.eliminarCargo(id);
+  async eliminarCargo(@Param('id') id: string, @CurrentUser() actor: JwtPayload) {
+    return this.matrizConfigService.eliminarCargo(id, actor);
   }
 
   // ----------------------------------------------------
@@ -145,8 +146,8 @@ export class MatrizConfigController {
 
   @Delete('documentos-tipo/:id')
   @Roles(RolUsuario.RRHH, RolUsuario.GERENCIA, RolUsuario.SUPER_ADMIN)
-  async eliminarDocumentoTipo(@Param('id') id: string) {
-    return this.matrizConfigService.eliminarDocumentoTipo(id);
+  async eliminarDocumentoTipo(@Param('id') id: string, @CurrentUser() actor: JwtPayload) {
+    return this.matrizConfigService.eliminarDocumentoTipo(id, actor);
   }
 
   // ----------------------------------------------------

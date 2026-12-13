@@ -89,17 +89,18 @@ export class MatrizCumplimientoService {
     }
 
     // 1. Validar existencia del trabajador
-    const trabajador = await this.prisma.trabajador.findUnique({
-      where: { id: trabajadorId },
-      include: {
-        documentos: {
-          include: { documentoTipo: true },
+    const trabajador = await this.prisma.withRlsContext(actor, (tx) =>
+      tx.trabajador.findUnique({
+        where: { id: trabajadorId },
+        include: {
+          documentos: {
+            include: { documentoTipo: true },
+          },
+          estadosContexto: {
+            where: { mineraId, cargoId },
+          },
         },
-        estadosContexto: {
-          where: { mineraId, cargoId },
-        },
-      },
-    });
+      }));
 
     if (!trabajador) {
       throw new NotFoundException({

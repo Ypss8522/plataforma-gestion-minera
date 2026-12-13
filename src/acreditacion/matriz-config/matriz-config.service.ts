@@ -1,3 +1,4 @@
+import { JwtPayload } from '../../common/decorators/current-user.decorator';
 import {
   BadRequestException,
   ConflictException,
@@ -144,50 +145,50 @@ export class MatrizConfigService {
     });
   }
 
-  async eliminarMinera(id: string) {
-    const minera = await this.prisma.minera.findUnique({
-      where: { id },
-      include: {
-        _count: {
-          select: {
-            empresas: true,
-            matrizRequisitos: true,
-            frentesTrabajo: true,
-            convoyes: true,
-            estadosContexto: true,
+  async eliminarMinera(id: string, actor: JwtPayload) {
+    return this.prisma.withRlsContext(actor, async (tx) => {
+      const minera = await tx.minera.findUnique({
+        where: { id },
+        include: {
+          _count: {
+            select: {
+              empresas: true,
+              matrizRequisitos: true,
+              frentesTrabajo: true,
+              convoyes: true,
+              estadosContexto: true,
+            },
           },
         },
-      },
-    });
-
-    if (!minera) {
-      throw new NotFoundException({
-        error: { code: 'MINERA_NO_ENCONTRADA', message: 'La empresa minera no existe.' },
       });
-    }
 
-    const totalReferencias =
-      minera._count.empresas +
-      minera._count.matrizRequisitos +
-      minera._count.frentesTrabajo +
-      minera._count.convoyes +
-      minera._count.estadosContexto;
+      if (!minera) {
+        throw new NotFoundException({
+          error: { code: 'MINERA_NO_ENCONTRADA', message: 'La empresa minera no existe.' },
+        });
+      }
 
-    if (totalReferencias > 0) {
-      throw new ConflictException({
-        error: {
-          code: 'MINERA_EN_USO',
-          message: 'No se puede eliminar la minera porque tiene empresas, matrices o frentes asociados.',
-        },
-      });
-    }
+      const totalReferencias =
+        minera._count.empresas +
+        minera._count.matrizRequisitos +
+        minera._count.frentesTrabajo +
+        minera._count.convoyes +
+        minera._count.estadosContexto;
 
-    await this.prisma.$transaction(async (tx) => {
+      if (totalReferencias > 0) {
+        throw new ConflictException({
+          error: {
+            code: 'MINERA_EN_USO',
+            message: 'No se puede eliminar la minera porque tiene empresas, matrices o frentes asociados.',
+          },
+        });
+      }
+
       await tx.mineraTema.deleteMany({ where: { mineraId: id } });
       await tx.minera.delete({ where: { id } });
-    });
 
-    return { success: true, message: 'Minera eliminada correctamente.' };
+      return { success: true, message: 'Minera eliminada correctamente.' };
+    });
   }
 
   // ----------------------------------------------------
@@ -247,31 +248,33 @@ export class MatrizConfigService {
     });
   }
 
-  async eliminarCargo(id: string) {
-    const cargo = await this.prisma.cargo.findUnique({
-      where: { id },
-      include: {
-        _count: { select: { matrizRequisitos: true, estadosContexto: true } },
-      },
-    });
-
-    if (!cargo) {
-      throw new NotFoundException({
-        error: { code: 'CARGO_NO_ENCONTRADO', message: 'El cargo especificado no existe.' },
-      });
-    }
-
-    if (cargo._count.matrizRequisitos + cargo._count.estadosContexto > 0) {
-      throw new ConflictException({
-        error: {
-          code: 'CARGO_EN_USO',
-          message: 'No se puede eliminar el cargo porque está asociado a matrices de requisitos o estados.',
+  async eliminarCargo(id: string, actor: JwtPayload) {
+    return this.prisma.withRlsContext(actor, async (tx) => {
+      const cargo = await tx.cargo.findUnique({
+        where: { id },
+        include: {
+          _count: { select: { matrizRequisitos: true, estadosContexto: true } },
         },
       });
-    }
 
-    await this.prisma.cargo.delete({ where: { id } });
-    return { success: true, message: 'Cargo eliminado correctamente.' };
+      if (!cargo) {
+        throw new NotFoundException({
+          error: { code: 'CARGO_NO_ENCONTRADO', message: 'El cargo especificado no existe.' },
+        });
+      }
+
+      if (cargo._count.matrizRequisitos + cargo._count.estadosContexto > 0) {
+        throw new ConflictException({
+          error: {
+            code: 'CARGO_EN_USO',
+            message: 'No se puede eliminar el cargo porque está asociado a matrices de requisitos o estados.',
+          },
+        });
+      }
+
+      await tx.cargo.delete({ where: { id } });
+      return { success: true, message: 'Cargo eliminado correctamente.' };
+    });
   }
 
   // ----------------------------------------------------
@@ -317,31 +320,33 @@ export class MatrizConfigService {
     });
   }
 
-  async eliminarDocumentoTipo(id: string) {
-    const tipo = await this.prisma.documentoTipo.findUnique({
-      where: { id },
-      include: {
-        _count: { select: { matrizRequisitos: true, documentos: true } },
-      },
-    });
-
-    if (!tipo) {
-      throw new NotFoundException({
-        error: { code: 'DOCUMENTO_TIPO_NO_ENCONTRADO', message: 'El tipo de documento no existe.' },
-      });
-    }
-
-    if (tipo._count.matrizRequisitos + tipo._count.documentos > 0) {
-      throw new ConflictException({
-        error: {
-          code: 'DOCUMENTO_TIPO_EN_USO',
-          message: 'No se puede eliminar el tipo de documento porque está en uso en matrices o documentos cargados.',
+  async eliminarDocumentoTipo(id: string, actor: JwtPayload) {
+    return this.prisma.withRlsContext(actor, async (tx) => {
+      const tipo = await tx.documentoTipo.findUnique({
+        where: { id },
+        include: {
+          _count: { select: { matrizRequisitos: true, documentos: true } },
         },
       });
-    }
 
-    await this.prisma.documentoTipo.delete({ where: { id } });
-    return { success: true, message: 'Tipo de documento eliminado correctamente.' };
+      if (!tipo) {
+        throw new NotFoundException({
+          error: { code: 'DOCUMENTO_TIPO_NO_ENCONTRADO', message: 'El tipo de documento no existe.' },
+        });
+      }
+
+      if (tipo._count.matrizRequisitos + tipo._count.documentos > 0) {
+        throw new ConflictException({
+          error: {
+            code: 'DOCUMENTO_TIPO_EN_USO',
+            message: 'No se puede eliminar el tipo de documento porque está en uso en matrices o documentos cargados.',
+          },
+        });
+      }
+
+      await tx.documentoTipo.delete({ where: { id } });
+      return { success: true, message: 'Tipo de documento eliminado correctamente.' };
+    });
   }
 
   // ----------------------------------------------------

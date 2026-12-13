@@ -1,36 +1,51 @@
 # Seguridad de la base de datos
 
-## Roles
-- `postgres`: solo migraciones (`DIRECT_URL`, puerto 5432). Puede saltarse RLS.
-- `minera_app`: runtime de la app (`DATABASE_URL`, puerto 6543). `NOBYPASSRLS`,
-  solo SELECT/INSERT/UPDATE/DELETE. No crea ni modifica tablas.
+## Roles de PostgreSQL
 
-## Crear el rol (una vez por base de datos)
-Ver el script en esta sección; la contraseña se define fuera del repo.
+- `postgres` ejecuta las migraciones mediante `DIRECT_URL`.
+- `minera_app` ejecuta la API mediante `DATABASE_URL`. Debe ser `NOBYPASSRLS`, sin privilegios de superusuario y sin propiedad de las tablas protegidas.
+
+El administrador provisiona el rol una vez por base de datos y define la contraseña fuera del repositorio. Ejemplo de permisos para el esquema de la aplicación:
+
+```sql
 CREATE ROLE minera_app LOGIN PASSWORD '<definir>' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
 GRANT USAGE ON SCHEMA public TO minera_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO minera_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO minera_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO minera_app;
+```
 
-## Verificación (resultado del 2026-10)
-- Trabajador: ve solo sus filas.
-- RRHH/Operaciones/Gerencia: ven todo.
-- Sin contexto (app.rol vacío): ve todo. Riesgo conocido: la protección del
-  trabajador depende de usar withRlsContext() en el módulo mobile.
+## Políticas de trabajador, documento y estado de contexto
 
-## Credenciales
-- El seed lee SEED_ADMIN_PASSWORD y no sobrescribe un admin existente.
-- Nunca commitear .env ni contraseñas en docs.
+Las migraciones habilitan RLS y reemplazan las políticas anteriores de lectura. El SQL `prisma/rls-policies.sql` verifica su instalación. La API configura `app.rol`, `app.trabajador_id` y `app.empresa_id` con parámetros locales a la transacción. Las consultas y sus relaciones deben usar el cliente de esa transacción.
 
-## Escritura de trabajadores
+| Contexto | Lectura en las tres tablas |
+| --- | --- |
+| Ausente, vacío o desconocido | Cero filas. |
+| `TRABAJADOR` | Filas asociadas a su identificador. Un identificador ausente devuelve cero filas. |
+| `RRHH`, `OPERACIONES`, `GERENCIA`, `SUPER_ADMIN` | Lectura interna según el alcance actual de SCRUM-28. Las rutas conservan sus validaciones adicionales, como la empresa en la lectura de enlaces firmados. |
+| `SISTEMA_NOTIFICACIONES` | Lectura interna del worker de recálculo y del procesamiento de notificaciones. |
 
-La migración de SCRUM-16 agrega políticas `INSERT` y `UPDATE` sobre `trabajador` para `RRHH` y `SUPER_ADMIN`. La API establece `app.rol` y el resto del contexto del JWT en cada transacción de CRUD e importación. La baja usa `UPDATE` y conserva los datos vinculados. En una instalación nueva también se debe aplicar el SQL de RLS indicado en la guía de instalación para habilitar las políticas. Consulta la [guía de carga](CARGA_TRABAJADORES.md).
+La autorización por empresa de trabajadores, frentes y convoyes se aborda en SCRUM-35. [SCRUM-35](https://fabianandrealv852.atlassian.net/browse/SCRUM-35)
 
-## Escritura del contexto de acreditación
+## Escrituras
 
-El recálculo de acreditación usa el contexto interno `SISTEMA_NOTIFICACIONES`. La migración de seguimiento de SCRUM-23 habilita RLS en `trabajador_estado_contexto`, conserva la política de lectura existente y permite INSERT y UPDATE únicamente a ese contexto interno. El script manual puede aplicar el resto de las políticas de lectura sin duplicar la política del contexto.
+- `trabajador` permite altas y cambios a `RRHH` y `SUPER_ADMIN`. La baja es lógica. [Guía de carga](CARGA_TRABAJADORES.md)
+- `documento` permite altas a `RRHH` y `SUPER_ADMIN` y al trabajador para su expediente. El contexto `SISTEMA_NOTIFICACIONES` actualiza el semáforo.
+- `trabajador_estado_contexto` permite altas y cambios al contexto `SISTEMA_NOTIFICACIONES`.
 
-El recálculo serializa el trabajo del mismo trabajador. El semáforo de sus documentos, los avisos y los contextos se escriben dentro de una transacción. El trigger de SCRUM-22 escribe el historial de acreditación en esa misma transacción. Una carga inicial conserva su propia transacción con el aviso correspondiente. Si el recálculo posterior falla, el error queda registrado sin datos personales y el diario puede volver a procesar al trabajador.
+El recálculo serializa el trabajo para un mismo trabajador. El semáforo, los avisos y los contextos se escriben juntos. El trigger de SCRUM-22 registra el historial en la misma transacción. La carga inicial conserva su propia transacción con el aviso correspondiente. Si el recálculo posterior falla, el recálculo diario puede retomarlo.
 
-SCRUM-28 incluye `documento`, `trabajador` y `trabajador_estado_contexto` en su cambio general de políticas de lectura y contexto. Al activar denegación por defecto debe conservar el acceso de `SISTEMA_NOTIFICACIONES` a los datos requeridos por el recálculo y las escrituras limitadas a ese contexto. [SCRUM-28](https://fabianandrealv852.atlassian.net/browse/SCRUM-28)
+## Verificación y despliegue
+
+Ejecuta las migraciones en una base de pruebas y corre la suite con el rol PostgreSQL restringido que crea la prueba. Usa una conexión de administración para crear los datos de prueba y el rol temporal.
+
+```sh
+npm run prisma:migrate:deploy
+psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f prisma/rls-policies.sql
+SCRUM28_TEST_DATABASE_URL="$DIRECT_URL" npm test -- --runInBand src/prisma/rls.postgres.spec.ts
+```
+
+Valida en staging con `minera_app` el login, la búsqueda, la matriz, los documentos, los frentes y reportes, el acceso del trabajador y el recálculo. Coordina el despliegue con el equipo. Si una versión anterior de la API sigue sirviendo después de aplicar la migración, sus consultas que omiten el contexto pueden devolver resultados vacíos hasta que arranque la versión actualizada.
+
+El seed usa `SEED_ADMIN_PASSWORD` y conserva la contraseña del administrador existente. Guarda las credenciales fuera del repositorio. [SCRUM-28](https://fabianandrealv852.atlassian.net/browse/SCRUM-28)

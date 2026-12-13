@@ -11,6 +11,8 @@ import {
   ReporteDeficitQueryDto,
 } from './dto/reporte-deficit-query.dto';
 
+const actorRls = { usuarioId: 'u-rls', email: 'rrhh@example.test', rol: 'RRHH', empresaId: null, trabajadorId: null };
+
 describe('OperacionesController - Requerimientos y Reporte de Déficit (SCRUM-20)', () => {
   let controller: OperacionesController;
   let guard: RolesGuard;
@@ -150,11 +152,11 @@ describe('OperacionesController - Requerimientos y Reporte de Déficit (SCRUM-20
       await controller.eliminarRequerimientoFrente('f-1', 'req-1');
       expect(service.eliminarRequerimientoFrente).toHaveBeenCalledWith('f-1', 'req-1');
 
-      await controller.obtenerReporteDeficitFrente('f-1', { soloAl100: true });
-      expect(service.obtenerReporteDeficitFrente).toHaveBeenCalledWith('f-1', { soloAl100: true });
+      await controller.obtenerReporteDeficitFrente('f-1', { soloAl100: true }, actorRls);
+      expect(service.obtenerReporteDeficitFrente).toHaveBeenCalledWith('f-1', { soloAl100: true }, actorRls);
 
-      await controller.obtenerReporteDeficitFrentes({ soloAl100: false });
-      expect(service.obtenerReporteDeficitFrentes).toHaveBeenCalledWith({ soloAl100: false });
+      await controller.obtenerReporteDeficitFrentes({ soloAl100: false }, actorRls);
+      expect(service.obtenerReporteDeficitFrentes).toHaveBeenCalledWith({ soloAl100: false }, actorRls);
     });
   });
 });

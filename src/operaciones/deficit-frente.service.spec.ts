@@ -4,6 +4,8 @@ import { EstadoFrenteTrabajo, EstadoGeneralTrabajador, RolEnFrente } from '@pris
 import { OperacionesService } from './operaciones.service';
 import { PrismaService } from '../prisma/prisma.service';
 
+const actorRls = { usuarioId: 'u-rls', email: 'rrhh@example.test', rol: 'RRHH', empresaId: null, trabajadorId: null };
+
 describe('OperacionesService - Requerimientos y Reporte de Déficit (SCRUM-20)', () => {
   let service: OperacionesService;
   let prismaMock: any;
@@ -18,6 +20,7 @@ describe('OperacionesService - Requerimientos y Reporte de Déficit (SCRUM-20)',
 
   beforeEach(() => {
     prismaMock = {
+      withRlsContext: jest.fn((_actor, ejecutar) => ejecutar(prismaMock)),
       frenteTrabajo: {
         findUnique: jest.fn(),
         findMany: jest.fn(),
@@ -190,7 +193,7 @@ describe('OperacionesService - Requerimientos y Reporte de Déficit (SCRUM-20)',
     it('obtenerReporteDeficitFrente cuenta solo al 100% por defecto', async () => {
       prismaMock.frenteTrabajo.findUnique.mockResolvedValue(frenteCompletoMock);
 
-      const res = await service.obtenerReporteDeficitFrente(frenteId);
+      const res = await service.obtenerReporteDeficitFrente(frenteId, undefined, actorRls);
 
       expect(res.soloAl100Porciento).toBe(true);
       expect(res.resumen.totalRequerido).toBe(3);
@@ -201,7 +204,7 @@ describe('OperacionesService - Requerimientos y Reporte de Déficit (SCRUM-20)',
     it('obtenerReporteDeficitFrente permite soloAl100 = false', async () => {
       prismaMock.frenteTrabajo.findUnique.mockResolvedValue(frenteCompletoMock);
 
-      const res = await service.obtenerReporteDeficitFrente(frenteId, { soloAl100: false });
+      const res = await service.obtenerReporteDeficitFrente(frenteId, { soloAl100: false }, actorRls);
 
       expect(res.soloAl100Porciento).toBe(false);
       expect(res.resumen.totalAsignado).toBe(2);
@@ -211,7 +214,7 @@ describe('OperacionesService - Requerimientos y Reporte de Déficit (SCRUM-20)',
     it('obtenerReporteDeficitFrente lanza NotFoundException si el frente no existe', async () => {
       prismaMock.frenteTrabajo.findUnique.mockResolvedValue(null);
 
-      await expect(service.obtenerReporteDeficitFrente(frenteId)).rejects.toThrow(
+      await expect(service.obtenerReporteDeficitFrente(frenteId, undefined, actorRls)).rejects.toThrow(
         NotFoundException,
       );
     });
@@ -222,7 +225,7 @@ describe('OperacionesService - Requerimientos y Reporte de Déficit (SCRUM-20)',
       const res = await service.obtenerReporteDeficitFrentes({
         mineraId,
         estado: EstadoFrenteTrabajo.ACTIVO,
-      });
+      }, actorRls);
 
       expect(prismaMock.frenteTrabajo.findMany).toHaveBeenCalledWith(
         expect.objectContaining({

@@ -25,11 +25,12 @@ export class DocumentosLecturaService {
       throw this.documentoNoEncontrado();
     }
 
-    const documento = await this.prisma.documento.findFirst({
-      // `id` va después del filtro para que ningún filtro pueda pisarlo.
-      where: { ...filtroAcceso, id: documentoId },
-      select: { id: true, archivoUrl: true, trabajadorId: true },
-    });
+    const documento = await this.prisma.withRlsContext(actor, (tx) =>
+      tx.documento.findFirst({
+        // `id` va después del filtro para que ningún filtro pueda pisarlo.
+        where: { ...filtroAcceso, id: documentoId },
+        select: { id: true, archivoUrl: true, trabajadorId: true },
+      }));
 
     // Mismo error si no existe o si no es tuyo: no se revela la existencia de documentos ajenos.
     if (!documento) {
