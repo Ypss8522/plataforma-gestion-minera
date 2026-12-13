@@ -11,8 +11,9 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { PrismaService } from '../prisma/prisma.service';
 import { OperacionesModule } from './operaciones.module';
 
-const url = process.env.SCRUM21_TEST_DATABASE_URL;
-const suite = url ? describe : describe.skip;
+const adminUrl = process.env.TEST_DATABASE_ADMIN_URL;
+const appUrl = process.env.TEST_DATABASE_APP_URL;
+const suite = adminUrl && appUrl ? describe : describe.skip;
 
 suite('Convoyes por HTTP con PostgreSQL y JWT', () => {
   const mineraId = randomUUID();
@@ -23,6 +24,7 @@ suite('Convoyes por HTTP con PostgreSQL y JWT', () => {
   const secret = randomUUID();
   const jwt = new JwtService({ secret });
   let prisma: PrismaService;
+  let runtime: PrismaService;
   let app: INestApplication;
   let ruta: string;
   let convoyId: string;
@@ -59,12 +61,13 @@ suite('Convoyes por HTTP con PostgreSQL y JWT', () => {
   }
 
   beforeAll(async () => {
-    prisma = new PrismaService({ datasourceUrl: url });
+    prisma = new PrismaService({ datasourceUrl: adminUrl });
+    runtime = new PrismaService({ datasourceUrl: appUrl });
     const modulo = await Test.createTestingModule({
       imports: [PrismaModule, OperacionesModule],
       providers: [JwtStrategy, { provide: ConfigService, useValue: { get: () => secret } },
         { provide: APP_GUARD, useClass: JwtAuthGuard }],
-    }).overrideProvider(PrismaService).useValue(prisma).compile();
+    }).overrideProvider(PrismaService).useValue(runtime).compile();
     app = modulo.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     await app.listen(0, '127.0.0.1');
@@ -96,6 +99,7 @@ suite('Convoyes por HTTP con PostgreSQL y JWT', () => {
     } finally {
       await app?.close();
       await prisma.$disconnect();
+      await runtime?.$disconnect();
     }
   });
 

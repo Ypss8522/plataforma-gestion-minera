@@ -41,8 +41,9 @@ docker compose up -d
 npm run prisma:generate
 npm run prisma:migrate
 
-# 5. Verificar las políticas RLS instaladas por las migraciones
-psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f prisma/rls-policies.sql
+# 5. Verificar RLS con la conexión minera_app de la aplicación
+psql "$DATABASE_URL" -X -1 -v ON_ERROR_STOP=1 \
+  -c 'SET TRANSACTION READ ONLY' -f prisma/verificar-rls.sql
 
 # 6. Cargar datos semilla (mineras Antapacay/Las Bambas, tags, matriz de requisitos)
 npm run prisma:seed

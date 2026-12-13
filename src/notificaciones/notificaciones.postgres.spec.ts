@@ -18,8 +18,9 @@ import { AvisosVencimientoService } from './avisos-vencimiento.service';
 import { CorreosNotificacionesService } from './correos-notificaciones.service';
 import { CONTEXTO_NOTIFICACIONES, NotificacionesConfig } from './notificaciones.config';
 
-const url = process.env.SCRUM23_TEST_DATABASE_URL;
-const suite = url ? describe : describe.skip;
+const adminUrl = process.env.TEST_DATABASE_ADMIN_URL;
+const appUrl = process.env.TEST_DATABASE_APP_URL;
+const suite = adminUrl && appUrl ? describe : describe.skip;
 
 suite('SCRUM-23 HTTP, RLS y PostgreSQL', () => {
   const empresaId = randomUUID();
@@ -62,16 +63,8 @@ suite('SCRUM-23 HTTP, RLS y PostgreSQL', () => {
   }
 
   beforeAll(async () => {
-    prisma = new PrismaService({ datasourceUrl: url });
-    restringido = new PrismaService({ datasourceUrl: url });
-    const original = restringido.withRlsContext.bind(restringido);
-    jest.spyOn(restringido, 'withRlsContext').mockImplementation((actor, fn, opciones) => original(actor, async (tx: Prisma.TransactionClient) => {
-      await tx.$executeRaw`SET LOCAL ROLE scrum23_pruebas_rls`;
-      return fn(tx);
-    }, opciones));
-    await prisma.$executeRaw`CREATE ROLE scrum23_pruebas_rls NOLOGIN NOBYPASSRLS`;
-    await prisma.$executeRaw`GRANT USAGE ON SCHEMA public TO scrum23_pruebas_rls`;
-    await prisma.$executeRaw`GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO scrum23_pruebas_rls`;
+    prisma = new PrismaService({ datasourceUrl: adminUrl });
+    restringido = new PrismaService({ datasourceUrl: appUrl });
     const modulo = await Test.createTestingModule({
       imports: [PrismaModule, MobileModule, ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }])],
       controllers: [NotificacionesInternasController],
@@ -135,8 +128,6 @@ suite('SCRUM-23 HTTP, RLS y PostgreSQL', () => {
       await prisma.trabajador.deleteMany({ where: { empresaId: { in: [empresaId, otraEmpresaId] } } });
       await prisma.empresa.deleteMany({ where: { id: { in: [empresaId, otraEmpresaId] } } });
       await prisma.documentoTipo.deleteMany({ where: { id: tipoId } });
-      await prisma.$executeRaw`DROP OWNED BY scrum23_pruebas_rls`;
-      await prisma.$executeRaw`DROP ROLE scrum23_pruebas_rls`;
     } finally {
       await app?.close();
       await restringido?.$disconnect();

@@ -4,8 +4,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { OperacionesService } from './operaciones.service';
 import { VencimientosProgramacionService } from './vencimientos-programacion.service';
 
-const url = process.env.SCRUM19_TEST_DATABASE_URL;
-const suite = url ? describe : describe.skip;
+const adminUrl = process.env.TEST_DATABASE_ADMIN_URL;
+const appUrl = process.env.TEST_DATABASE_APP_URL;
+const suite = adminUrl && appUrl ? describe : describe.skip;
 
 suite('SCRUM-19 en PostgreSQL', () => {
   const empresaId = randomUUID();
@@ -21,11 +22,13 @@ suite('SCRUM-19 en PostgreSQL', () => {
   const actor = { usuarioId, rol: 'OPERACIONES', email: 'pruebas@example.test', empresaId, trabajadorId: null };
   const dto = { trabajadorId, rolEnFrente: RolEnFrente.AYUDANTE, tipoAsignacion: TipoAsignacion.FIJO };
   let prisma: PrismaService;
+  let runtime: PrismaService;
   let servicio: OperacionesService;
 
   beforeAll(async () => {
-    prisma = new PrismaService({ datasourceUrl: url });
-    servicio = new OperacionesService(prisma, new VencimientosProgramacionService());
+    prisma = new PrismaService({ datasourceUrl: adminUrl });
+    runtime = new PrismaService({ datasourceUrl: appUrl });
+    servicio = new OperacionesService(runtime, new VencimientosProgramacionService());
     const dniBase = randomInt(10000000, 99999997);
     await prisma.$transaction(async tx => {
       await tx.empresa.create({ data: { id: empresaId, razonSocial: 'Empresa de prueba', ruc: empresaId } });
@@ -68,6 +71,7 @@ suite('SCRUM-19 en PostgreSQL', () => {
       });
     } finally {
       await prisma.$disconnect();
+      await runtime?.$disconnect();
     }
   });
 
