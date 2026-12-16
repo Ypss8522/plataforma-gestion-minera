@@ -84,6 +84,18 @@ La API detecta PDF, JPEG y PNG por su firma binaria. La extensión y el `Content
 
 Las cargas nuevas guardan `Content-Disposition: attachment` en los metadatos compatibles de R2. Los enlaces firmados descargan directamente del dominio S3 de Cloudflare. Helmet agrega `X-Content-Type-Options: nosniff` en las respuestas de NestJS. Para garantizar esa cabecera en la respuesta binaria haría falta una capa que controle la entrega del archivo. La descarga de objetos históricos depende de sus metadatos. [Compatibilidad S3 de Cloudflare R2](https://developers.cloudflare.com/r2/api/s3/api/) · [Enlaces prefirmados de Cloudflare R2](https://developers.cloudflare.com/r2/api/s3/presigned-urls/)
 
+### Conciliar objetos de documentos en R2
+
+La API valida el expediente y el archivo, sube el objeto y guarda el documento junto con el aviso inicial en una transacción de PostgreSQL. Si falla la escritura antes de que la transacción esté lista para confirmarse, intenta borrar el objeto. Si falla el borrado o se pierde la confirmación de la transacción, el registro de la API identifica el objeto por su huella SHA-256. Los fallos de recálculo después de guardar el documento conservan el archivo. [SCRUM-33](https://fabianandrealv852.atlassian.net/browse/SCRUM-33)
+
+El comando de conciliación es de solo lectura. Compara las cargas de más de 24 horas bajo `documentos/` con las referencias de la tabla `documento` y reporta las huellas de los posibles huérfanos. Ejecútalo con `DIRECT_URL` de la base administradora y las variables de acceso de R2 del mismo entorno en el proceso. La cuenta de R2 para este comando necesita listar el bucket. La cuenta de la API necesita además poder eliminar los objetos de una carga fallida. [Operaciones S3 admitidas en R2](https://developers.cloudflare.com/r2/api/s3/api/#implemented-object-level-operations)
+
+```sh
+npm run documentos:reconciliar
+```
+
+Cada línea `posibleHuerfano` contiene una huella SHA-256, seguida al final por los totales `revisados` y `sinReferencia`. Para comparar un candidato con una clave obtenida en un canal autorizado, calcula `printf '%s' "$CLAVE_R2" | sha256sum`. Comprueba la referencia contra la base primaria antes de eliminar un objeto manualmente. Si el comando falla, repite la conciliación completa.
+
 ## Verificación y despliegue
 
 En CI, `prisma/ci-minera-app.sql` crea el rol restringido antes de migrar. La conexión de administración se usa para las migraciones y para preparar y limpiar las filas de prueba. Los servicios, las rutas HTTP y las comprobaciones de RLS se conectan directamente como `minera_app`.

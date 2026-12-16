@@ -1,4 +1,4 @@
-import { Prisma, RolUsuario } from '@prisma/client';
+import { Documento, Prisma, RolUsuario } from '@prisma/client';
 import { JwtPayload } from '../common/decorators/current-user.decorator';
 import { AvisosVencimientoService } from '../notificaciones/avisos-vencimiento.service';
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, PayloadTooLargeException } from '@nestjs/common';
@@ -8,6 +8,7 @@ import { CrearDocumentoDto } from './dto/crear-documento.dto';
 import { calcularEstadoSemaforo } from '../common/utils/semaforo.util';
 import { RecalculoEstadoService } from './services/recalculo-estado.service';
 import { LIMITE_ARCHIVO_BYTES } from './constants/documentos.constants';
+import { huellaObjeto } from '../common/storage/huella-objeto';
 
 @Injectable()
 export class AcreditacionService {
@@ -61,21 +62,38 @@ export class AcreditacionService {
       dto.documentoTipoId,
     );
 
-    const documento = await this.prisma.withRlsContext(actor, async (tx: Prisma.TransactionClient) => {
-      const creado = await tx.documento.create({
-        data: {
-          trabajadorId: dto.trabajadorId,
-          documentoTipoId: dto.documentoTipoId,
-          archivoUrl: fileKey,
-          fechaEmision: dto.fechaEmision ? new Date(dto.fechaEmision) : null,
-          fechaVencimiento,
-          estadoSemaforo: estado,
-          subidoPor: actor.usuarioId,
-        },
+    let escrituraPreparada = false;
+    let documento: Documento;
+    try {
+      documento = await this.prisma.withRlsContext(actor, async (tx: Prisma.TransactionClient) => {
+        const creado = await tx.documento.create({
+          data: {
+            trabajadorId: dto.trabajadorId,
+            documentoTipoId: dto.documentoTipoId,
+            archivoUrl: fileKey,
+            fechaEmision: dto.fechaEmision ? new Date(dto.fechaEmision) : null,
+            fechaVencimiento,
+            estadoSemaforo: estado,
+            subidoPor: actor.usuarioId,
+          },
+        });
+        await this.avisos.registrar(tx, creado, tipo, creado.createdAt);
+        escrituraPreparada = true;
+        return creado;
       });
-      await this.avisos.registrar(tx, creado, tipo, creado.createdAt);
-      return creado;
-    });
+    } catch (error) {
+      if (escrituraPreparada) {
+        // PostgreSQL pudo confirmar la transacción antes de perderse la respuesta.
+        this.logger.warn(`Confirmación de escritura incierta. Conciliar objeto ${huellaObjeto(fileKey)}.`);
+      } else {
+        try {
+          await this.storageService.eliminarArchivo(fileKey);
+        } catch {
+          this.logger.error(`Falló la limpieza de la subida. Conciliar objeto ${huellaObjeto(fileKey)}.`);
+        }
+      }
+      throw error;
+    }
 
     // Recalcular inmediatamente los contextos del trabajador tras la subida
     try {

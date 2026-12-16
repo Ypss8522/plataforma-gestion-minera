@@ -1,11 +1,12 @@
 import { BadRequestException, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, paginateListObjectsV2, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { v4 as uuidv4 } from 'uuid';
 import { fromBuffer } from 'file-type';
 
 const MIME_PERMITIDOS = new Set(['image/jpeg', 'image/png', 'application/pdf']);
+const PREFIJO_DOCUMENTOS = 'documentos/';
 
 @Injectable()
 export class StorageService {
@@ -65,7 +66,7 @@ export class StorageService {
     }
 
     try {
-      const fileKey = `documentos/${trabajadorId}/${documentoTipoId}/${uuidv4()}.${tipo.ext}`;
+      const fileKey = `${PREFIJO_DOCUMENTOS}${trabajadorId}/${documentoTipoId}/${uuidv4()}.${tipo.ext}`;
 
       await this.s3Client.send(new PutObjectCommand({
         Bucket: this.bucket,
@@ -81,6 +82,19 @@ export class StorageService {
       throw new InternalServerErrorException({
         error: { code: 'STORAGE_UPLOAD_ERROR', message: 'No se pudo guardar el archivo.' },
       });
+    }
+  }
+
+  async eliminarArchivo(fileKey: string): Promise<void> {
+    await this.s3Client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: fileKey }), {
+      abortSignal: AbortSignal.timeout(5000),
+    });
+  }
+
+  async *listarDocumentos() {
+    const paginas = paginateListObjectsV2({ client: this.s3Client }, { Bucket: this.bucket, Prefix: PREFIJO_DOCUMENTOS });
+    for await (const pagina of paginas) {
+      yield pagina.Contents ?? [];
     }
   }
 
