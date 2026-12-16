@@ -7,6 +7,7 @@ import { Test } from '@nestjs/testing';
 import { RolUsuario } from '@prisma/client';
 import { JwtStrategy } from '../auth/jwt.strategy';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../common/guards/roles.guard';
 import { PrismaModule } from '../prisma/prisma.module';
 import { PrismaService } from '../prisma/prisma.service';
 import { OperacionesModule } from './operaciones.module';
@@ -66,7 +67,8 @@ suite('Convoyes por HTTP con PostgreSQL y JWT', () => {
     const modulo = await Test.createTestingModule({
       imports: [PrismaModule, OperacionesModule],
       providers: [JwtStrategy, { provide: ConfigService, useValue: { get: () => secret } },
-        { provide: APP_GUARD, useClass: JwtAuthGuard }],
+        { provide: APP_GUARD, useClass: JwtAuthGuard },
+        { provide: APP_GUARD, useClass: RolesGuard }],
     }).overrideProvider(PrismaService).useValue(runtime).compile();
     app = modulo.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));

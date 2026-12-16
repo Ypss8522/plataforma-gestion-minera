@@ -1,6 +1,5 @@
-import { Body, Controller, Post, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Post, UseInterceptors } from '@nestjs/common';
 import { Roles } from '../common/decorators/roles.decorator';
-import { RolesGuard } from '../common/guards/roles.guard';
 import { CurrentUser, JwtPayload } from '../common/decorators/current-user.decorator';
 import { RolUsuario } from '@prisma/client';
 import { AcreditacionService } from './acreditacion.service';
@@ -10,7 +9,6 @@ import { RUTA_DOCUMENTOS } from './constants/documentos.constants';
 import { ParsearCargaDocumentoInterceptor } from './parsear-carga-documento.interceptor';
 
 @Controller(RUTA_DOCUMENTOS)
-@UseGuards(RolesGuard)
 export class AcreditacionController {
   constructor(
     private readonly acreditacionService: AcreditacionService,

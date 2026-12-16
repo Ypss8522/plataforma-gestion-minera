@@ -1,8 +1,7 @@
-import { Controller, Get, Header, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Header, Query } from '@nestjs/common';
 import { RolUsuario } from '@prisma/client';
 import { CurrentUser, JwtPayload } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
-import { RolesGuard } from '../common/guards/roles.guard';
 import { MatrizCumplimientoService } from './matriz-cumplimiento.service';
 import { MatrizCumplimientoQueryDto } from './dto/matriz-cumplimiento-query.dto';
 
@@ -14,7 +13,6 @@ import { MatrizCumplimientoQueryDto } from './dto/matriz-cumplimiento-query.dto'
  * con semáforo por documento, porcentaje de avance y versión vigente de la matriz.
  */
 @Controller('api/v1/matriz-cumplimiento')
-@UseGuards(RolesGuard)
 export class MatrizCumplimientoController {
   constructor(private readonly matrizCumplimientoService: MatrizCumplimientoService) {}
 

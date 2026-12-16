@@ -1,8 +1,7 @@
-import { Controller, Get, Header, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Header, Query } from '@nestjs/common';
 import { RolUsuario } from '@prisma/client';
 import { CurrentUser, JwtPayload } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
-import { RolesGuard } from '../common/guards/roles.guard';
 import { MatrizCumplimientoService } from './matriz-cumplimiento.service';
 import { CandidatoCargoQueryDto } from './dto/candidato-cargo-query.dto';
 
@@ -15,7 +14,6 @@ import { CandidatoCargoQueryDto } from './dto/candidato-cargo-query.dto';
  * los requisitos faltantes o próximos a vencer.
  */
 @Controller('api/v1')
-@UseGuards(RolesGuard)
 export class CandidatoCargoController {
   constructor(private readonly matrizCumplimientoService: MatrizCumplimientoService) {}
 

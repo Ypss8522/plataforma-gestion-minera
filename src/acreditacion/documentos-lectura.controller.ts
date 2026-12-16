@@ -1,8 +1,7 @@
-import { Controller, Get, Header, Param, ParseUUIDPipe, UseGuards } from '@nestjs/common';
+import { Controller, Get, Header, Param, ParseUUIDPipe } from '@nestjs/common';
 import { RolUsuario } from '@prisma/client';
 import { CurrentUser, JwtPayload } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
-import { RolesGuard } from '../common/guards/roles.guard';
 import { DocumentosLecturaService } from './documentos-lectura.service';
 
 /**
@@ -13,7 +12,6 @@ import { DocumentosLecturaService } from './documentos-lectura.service';
  * GERENCIA y OPERACIONES quedan fuera a propósito (mínimo privilegio sobre datos sensibles).
  */
 @Controller('api/v1/documentos')
-@UseGuards(RolesGuard)
 export class DocumentosLecturaController {
   constructor(private readonly documentosLectura: DocumentosLecturaService) {}
 

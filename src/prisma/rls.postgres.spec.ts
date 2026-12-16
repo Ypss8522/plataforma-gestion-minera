@@ -68,8 +68,26 @@ suite('SCRUM-28 RLS con un rol PostgreSQL NOBYPASSRLS', () => {
     await expect(runtime.$transaction(leer)).resolves.toEqual([[], [], []]);
   });
 
-  it.each(['', 'ROL_DESCONOCIDO', 'TRABAJADOR'])('deniega el contexto %j si carece de identidad permitida', async (rol) => {
-    await expect(runtime.withRlsContext({ rol, empresaId }, leer)).resolves.toEqual([[], [], []]);
+  it.each(['', 'ROL_DESCONOCIDO'])('rechaza el rol %j antes de ejecutar la consulta', async (rol) => {
+    const consulta = jest.fn(leer);
+    await expect(runtime.withRlsContext({ rol, empresaId }, consulta)).rejects.toThrow(TypeError);
+    expect(consulta).not.toHaveBeenCalled();
+    await expect(runtime.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT set_config('app.rol', ${rol}, true)`;
+      return leer(tx);
+    })).resolves.toEqual([[], [], []]);
+  });
+
+  it('rechaza identificadores con un carácter nulo', async () => {
+    await expect(runtime.withRlsContext({ rol: RolUsuario.RRHH, empresaId: 'empresa\0' }, leer))
+      .rejects.toThrow(TypeError);
+  });
+
+  it('conserva un identificador de texto con apóstrofe como valor de la transacción', async () => {
+    const titular = "empresa de O'Hara";
+    const resultado = await runtime.withRlsContext({ rol: RolUsuario.RRHH, empresaId: titular }, (tx) =>
+      tx.$queryRaw`SELECT current_setting('app.rol') AS rol, current_setting('app.empresa_id') AS empresa`);
+    expect(resultado).toEqual([{ rol: RolUsuario.RRHH, empresa: titular }]);
   });
 
   it('limita al trabajador a sus propias filas en cada tabla y aísla la siguiente transacción', async () => {

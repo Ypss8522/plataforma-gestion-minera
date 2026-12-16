@@ -9,6 +9,7 @@ import { TrabajadoresController } from '../acreditacion/trabajadores/trabajadore
 import { TrabajadoresService } from '../acreditacion/trabajadores/trabajadores.service';
 import { JwtStrategy } from '../auth/jwt.strategy';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../common/guards/roles.guard';
 import { GerenciaModule } from '../gerencia/gerencia.module';
 import { PrismaModule } from '../prisma/prisma.module';
 import { PrismaService } from '../prisma/prisma.service';
@@ -66,7 +67,8 @@ suite('SCRUM-35 aislamiento empresarial por HTTP y RLS', () => {
       imports: [PrismaModule, OperacionesModule, GerenciaModule],
       controllers: [TrabajadoresController],
       providers: [TrabajadoresService, JwtStrategy, { provide: ConfigService, useValue: { get: () => secret } },
-        { provide: APP_GUARD, useClass: JwtAuthGuard }],
+        { provide: APP_GUARD, useClass: JwtAuthGuard },
+        { provide: APP_GUARD, useClass: RolesGuard }],
     }).overrideProvider(PrismaService).useValue(runtime).compile();
     app = modulo.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));

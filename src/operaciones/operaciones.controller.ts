@@ -9,10 +9,8 @@ import {
   Patch,
   Post,
   Query,
-  UseGuards,
 } from '@nestjs/common';
 import { Roles } from '../common/decorators/roles.decorator';
-import { RolesGuard } from '../common/guards/roles.guard';
 import { CurrentUser, JwtPayload } from '../common/decorators/current-user.decorator';
 import { OperacionesService } from './operaciones.service';
 import { AgregarMiembroDto } from './dto/agregar-miembro.dto';
@@ -29,7 +27,6 @@ import {
 import { RolUsuario } from '@prisma/client';
 
 @Controller('api/v1')
-@UseGuards(RolesGuard)
 export class OperacionesController {
   constructor(private readonly operacionesService: OperacionesService) {}
 

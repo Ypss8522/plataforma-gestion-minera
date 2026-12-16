@@ -1,7 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ROL_SISTEMA_NOTIFICACIONES } from '../prisma/prisma.service';
 
-export const CONTEXTO_NOTIFICACIONES = { rol: 'SISTEMA_NOTIFICACIONES' };
+export const CONTEXTO_NOTIFICACIONES = { rol: ROL_SISTEMA_NOTIFICACIONES };
 export const ZONA_LIMA = 'America/Lima';
 
 @Injectable()
