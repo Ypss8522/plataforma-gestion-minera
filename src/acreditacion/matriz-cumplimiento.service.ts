@@ -94,6 +94,7 @@ export class MatrizCumplimientoService {
         where: { id: trabajadorId },
         include: {
           documentos: {
+            where: { reemplazadoPor: null },
             include: { documentoTipo: true },
           },
           estadosContexto: {

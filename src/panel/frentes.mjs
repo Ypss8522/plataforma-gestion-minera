@@ -156,14 +156,29 @@ function renderDetalle(node, frente, deficit, ctx, editable, actualizarLista, re
   });
 
   const editar = node.querySelector('#editar-frente');
+  editar.insertAdjacentHTML('afterend', '<div data-alerta-fechas></div>');
+  const alertaFechas = node.querySelector('[data-alerta-fechas]');
+  editar.addEventListener('change', () => alertaFechas.replaceChildren());
   editar.addEventListener('submit', (event) => {
     event.preventDefault();
-    busy(editar, async () => {
+    busy(editar, async (status) => {
+      alertaFechas.replaceChildren();
       const formData = new FormData(editar);
       const datos = { ...values(editar), fechaFin: formData.get('fechaFin') || null };
-      await ctx.request(url, { method: 'PATCH', body: datos });
-      await refrescar(frente.id);
-      await actualizarLista();
+      const guardar = async (body) => {
+        await ctx.request(url, { method: 'PATCH', body });
+        await refrescar(frente.id);
+        await actualizarLista();
+      };
+      try {
+        await guardar(datos);
+      } catch (error) {
+        if (error.status !== 409 || !error.detail?.miembrosAfectados) throw error;
+        mostrarAlerta(alertaFechas, error, (motivo) => guardar({
+          ...datos, forzarOverride: true, overrideMotivo: motivo,
+        }), 'Autorizar cambio de fechas');
+        feedback(status, 'El rango requiere autorización.', 'error');
+      }
     }, 'Guardando frente…');
   });
 
@@ -249,16 +264,23 @@ function cobertura({ detallePorRequerimiento }) {
     'Cobertura del frente');
 }
 
-function mostrarAlerta(node, error, confirmar) {
-  const { documentosBloqueantes = [], documentosFaltantes = [] } = error.detail;
-  node.innerHTML = `<div class="warning-block"><h4>Alerta de acreditación</h4><p>${escape(error.message)}</p>
-    ${documentosBloqueantes.length || documentosFaltantes.length ? '<ul>' +
+function listaAlertas({ documentosBloqueantes = [], documentosFaltantes = [] }) {
+  return documentosBloqueantes.length || documentosFaltantes.length ? '<ul>' +
       documentosBloqueantes.map((doc) => '<li>' + escape(doc.documentoTipo) + ' · ' +
         date(doc.fechaVencimiento) + ' ' + badge(doc.estado) + '</li>').join('') +
-      documentosFaltantes.map((doc) => '<li>' + escape(doc.documentoTipo) + ' ' + badge('FALTANTE') + '</li>').join('') + '</ul>' : ''}
+      documentosFaltantes.map((doc) => '<li>' + escape(doc.documentoTipo) + ' ' + badge('FALTANTE') + '</li>').join('') + '</ul>' : '';
+}
+
+function mostrarAlerta(node, error, confirmar, etiquetaBoton = 'Autorizar asignación excepcional') {
+  const afectados = error.detail.miembrosAfectados;
+  node.innerHTML = `<div class="warning-block"><h4>Alerta de acreditación</h4><p>${escape(error.message)}</p>
+    ${afectados ? afectados.map((miembro) => '<p><strong>' + escape(nameOf(miembro.trabajador)) +
+      '</strong> · ' + date(miembro.desde) + ' a ' + date(miembro.hasta) + '</p>'
+      + (listaAlertas(miembro) || '<p>Revisa el cargo o los requisitos de acreditación del trabajador.</p>')).join('')
+      : listaAlertas(error.detail)}
     <form class="filter-grid">
       <label class="wide">Motivo de la excepción<textarea name="motivo" required maxlength="500"></textarea></label>
-      <button type="submit" class="secondary">Autorizar asignación excepcional</button>
+      <button type="submit" class="secondary">${escape(etiquetaBoton)}</button>
       <p class="feedback" data-status aria-live="polite" hidden></p>
     </form></div>`;
   const form = node.querySelector('form');

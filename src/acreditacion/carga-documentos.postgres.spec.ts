@@ -22,6 +22,8 @@ import { AcreditacionService } from './acreditacion.service';
 import { LIMITE_ARCHIVO_BYTES, LIMITE_CUERPO_DOCUMENTO_BYTES, RUTA_DOCUMENTOS } from './constants/documentos.constants';
 import { RecalculoScheduler } from './schedulers/recalculo.scheduler';
 import { RecalculoEstadoService } from './services/recalculo-estado.service';
+import { TrabajadoresService } from './trabajadores/trabajadores.service';
+import { MobileService } from '../mobile/mobile.service';
 
 const adminUrl = process.env.TEST_DATABASE_ADMIN_URL;
 const appUrl = process.env.TEST_DATABASE_APP_URL;
@@ -56,7 +58,9 @@ suite('Autorización, límites y RLS de carga de documentos', () => {
     usuarioId: randomUUID(), email: 'prueba@example.test', rol, empresaId: empresa, trabajadorId,
   });
 
-  function solicitar(usuario: JwtPayload, trabajadorId: string, archivoBase64 = pdfBase64, archivoMimeType?: string) {
+  function solicitar(usuario: JwtPayload, trabajadorId: string, archivoBase64 = pdfBase64, archivoMimeType?: string,
+    reemplazaDocumentoId?: string,
+  ) {
     return fetch(ruta, {
       method: 'POST',
       headers: {
@@ -65,7 +69,7 @@ suite('Autorización, límites y RLS de carga de documentos', () => {
         connection: 'close',
       },
       body: JSON.stringify({
-        trabajadorId, documentoTipoId: tipoId, archivoBase64, archivoMimeType, fechaVencimiento: '2020-01-01',
+        trabajadorId, documentoTipoId: tipoId, archivoBase64, archivoMimeType, reemplazaDocumentoId, fechaVencimiento: '2020-01-01',
       }),
     });
   }
@@ -304,6 +308,32 @@ suite('Autorización, límites y RLS de carga de documentos', () => {
     } finally {
       registrar.mockRestore();
     }
+  });
+
+  it('vincula una sola renovación y excluye de la evidencia el documento reemplazado', async () => {
+    const rrhh = actor(RolUsuario.RRHH, empresaId);
+    const anterior = await admin.documento.create({
+      data: { trabajadorId: titularId, documentoTipoId: tipoId, archivoUrl: 'prueba/renovar', estadoSemaforo: 'VERDE' },
+    });
+    const trabajadores = new TrabajadoresService(runtime);
+    const buscar = () => trabajadores.buscar({ apellido: 'Prueba', pagina: 1, limite: 25, incluirInactivos: false }, rrhh);
+    expect((await buscar()).trabajadores[0]).toMatchObject({ peorEstado: 'VERDE' });
+    expect((await trabajadores.listarDocumentosRenovables(titularId, tipoId, rrhh)).some(doc => doc.id === anterior.id)).toBe(true);
+
+    const ajeno = await solicitar(rrhh, titularId, pdfBase64, undefined, documentoAjenoId);
+    expect(ajeno.status).toBe(409);
+    expect(enviar).not.toHaveBeenCalled();
+    const respuestas = await Promise.all([
+      solicitar(rrhh, titularId, pdfBase64, undefined, anterior.id),
+      solicitar(rrhh, titularId, pdfBase64, undefined, anterior.id),
+    ]);
+    expect(respuestas.map(respuesta => respuesta.status).sort()).toEqual([201, 409]);
+    await Promise.all(respuestas.map(respuesta => respuesta.json()));
+    expect(await admin.documento.count({ where: { reemplazaDocumentoId: anterior.id } })).toBe(1);
+    expect((await buscar()).trabajadores[0]).toMatchObject({ peorEstado: 'ROJO', documentosRojos: 1 });
+    expect((await new MobileService(runtime).obtenerMiEstado(titularId)).documentos)
+      .toEqual([expect.objectContaining({ estadoSemaforo: 'ROJO' })]);
+    expect((await trabajadores.listarDocumentosRenovables(titularId, tipoId, rrhh)).some(doc => doc.id === anterior.id)).toBe(false);
   });
 
   it.each(['RRHH', 'OPERACIONES', 'TRABAJADOR', 'GERENCIA'] as const)(

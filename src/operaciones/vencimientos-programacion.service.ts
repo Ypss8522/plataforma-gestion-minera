@@ -78,7 +78,7 @@ export class VencimientosProgramacionService {
     }
     if (tipos.size === 0) return { requiereOverride: false, documentosBloqueantes, documentosFaltantes };
     const documentos = await tx.documento.findMany({
-      where: { trabajadorId, documentoTipoId: { in: [...tipos.keys()] } },
+      where: { trabajadorId, documentoTipoId: { in: [...tipos.keys()] }, reemplazadoPor: null },
       select: { documentoTipoId: true, fechaEmision: true, fechaVencimiento: true },
     });
     const tiposPresentes = new Set<string>();

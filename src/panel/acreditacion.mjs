@@ -107,6 +107,9 @@ function ficha(node, worker, ctx, rrhh) {
       <header class="card-heading"><h2 id="cargar-titulo">Cargar documento</h2></header>
       <form id="carga" class="filter-grid">
         <label>Tipo de documento<select name="documentoTipoId" required>${options(ctx.tipos)}</select></label>
+        <label>Documento anterior (opcional)<select name="reemplazaDocumentoId" disabled>
+          <option value="">Selecciona primero el tipo de documento</option>
+        </select></label>
         <label>Fecha de emisión<input name="fechaEmision" type="date"></label>
         <label>Fecha de vencimiento<input name="fechaVencimiento" type="date"></label>
         <label class="wide">Archivo<input name="archivo" type="file" accept="application/pdf,image/jpeg,image/png"
@@ -180,9 +183,32 @@ function ficha(node, worker, ctx, rrhh) {
     gestionarCuenta(node, worker, ctx);
     const form = node.querySelector('#carga');
     const tipo = form.elements.documentoTipoId;
-    tipo.addEventListener('change', () => {
+    const anterior = form.elements.reemplazaDocumentoId;
+    let consultaRevision = 0;
+    async function cargarRenovables() {
+      const revision = ++consultaRevision;
+      const tipoId = tipo.value;
       form.elements.fechaVencimiento.required = Boolean(ctx.tipos.find((item) => item.id === tipo.value)?.requiereVencimiento);
-    });
+      anterior.disabled = true;
+      anterior.innerHTML = options([], '', tipoId ? 'Buscando documentos…' : 'Selecciona primero el tipo');
+      if (!tipoId) return;
+      try {
+        const documentos = await ctx.request('trabajadores/' + idPath(worker.id) + '/documentos-renovables/' + idPath(tipoId));
+        if (revision !== consultaRevision) return;
+        anterior.innerHTML = options(documentos.map((doc) => ({
+          id: doc.id,
+          nombre: 'Carga ' + date(doc.createdAt) + ' · emisión ' + date(doc.fechaEmision) +
+            ' · vence ' + date(doc.fechaVencimiento) + ' · ' + doc.estadoSemaforo + ' · ' + doc.id.slice(-8),
+        })), '', 'Registrar como documento independiente');
+        anterior.disabled = false;
+      } catch (error) {
+        if (revision === consultaRevision && error.name !== 'AbortError') {
+          anterior.innerHTML = options([], '', 'No se pudo listar. Cambia el tipo para reintentar.');
+        }
+      }
+    }
+    tipo.addEventListener('change', cargarRenovables);
+    void cargarRenovables();
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       busy(form, async (status) => {
@@ -196,6 +222,7 @@ function ficha(node, worker, ctx, rrhh) {
           ...data, trabajadorId: worker.id, archivoMimeType: archivo.type, archivoBase64: await archivoBase64(archivo),
         } });
         form.reset();
+        void cargarRenovables();
         form.elements.fechaVencimiento.required = false;
         if (ultimaMatriz) {
           try {

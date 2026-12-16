@@ -28,6 +28,10 @@ import { VencimientosProgramacionService } from './vencimientos-programacion.ser
 
 const ROLES_OVERRIDE: readonly string[] = [RolUsuario.OPERACIONES, RolUsuario.GERENCIA, RolUsuario.SUPER_ADMIN];
 
+function bloquearProgramacion(tx: Prisma.TransactionClient, frenteId: string) {
+  return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('programacion-frente'), hashtext(${frenteId}))`;
+}
+
 @Injectable()
 export class OperacionesService {
   constructor(
@@ -147,7 +151,11 @@ export class OperacionesService {
   }
 
   async actualizarFrenteTrabajo(id: string, dto: ActualizarFrenteTrabajoDto, actor: JwtPayload) {
+    if (dto.forzarOverride && !ROLES_OVERRIDE.includes(actor.rol)) {
+      throw new ForbiddenException('Tu rol no puede autorizar fechas excepcionales.');
+    }
     return this.prisma.withRlsContext(actor, async (tx) => {
+      await bloquearProgramacion(tx, id);
       const frente = await tx.frenteTrabajo.findUnique({ where: { id } });
       if (!frente) {
         throw new NotFoundException({
@@ -171,7 +179,40 @@ export class OperacionesService {
         });
       }
 
-      const data: any = {};
+      if (nuevaFechaInicio.getTime() !== frente.fechaInicio.getTime() ||
+          nuevaFechaFin?.getTime() !== frente.fechaFin?.getTime()) {
+        const miembrosAfectados = await this.revalidarFechas(tx, id, frente.mineraId, nuevaFechaInicio, nuevaFechaFin);
+        if (miembrosAfectados.length) {
+          if (!dto.forzarOverride) {
+            throw new ConflictException({
+              error: {
+                code: 'FECHAS_FRENTE_CON_ALERTAS',
+                message: 'Hay miembros con alertas para el nuevo rango.',
+                detalle: { miembrosAfectados },
+              },
+            });
+          }
+          const motivo = dto.overrideMotivo?.trim();
+          if (!motivo) throw new BadRequestException('Indica el motivo de la programación excepcional.');
+          const miembroIds = [...new Set(miembrosAfectados.map(({ miembroId }) => miembroId))];
+          await tx.frenteTrabajoMiembro.updateMany({
+            where: { frenteTrabajoId: id, id: { in: miembroIds } },
+            data: { fueOverride: true, overridePor: actor.usuarioId, overrideMotivo: motivo },
+          });
+          await tx.auditoriaLog.create({
+            data: {
+              usuarioId: actor.usuarioId, accion: 'OVERRIDE_FECHAS_FRENTE', entidad: 'frente_trabajo', entidadId: id,
+              detalle: {
+                motivo, miembroIds, inicioAnterior: frente.fechaInicio.toISOString(),
+                finAnterior: frente.fechaFin?.toISOString() ?? null,
+                inicioNuevo: nuevaFechaInicio.toISOString(), finNuevo: nuevaFechaFin?.toISOString() ?? null,
+              },
+            },
+          });
+        }
+      }
+
+      const data: Prisma.FrenteTrabajoUpdateInput = {};
       if (dto.nombre !== undefined) data.nombre = dto.nombre;
       if (dto.fechaInicio !== undefined) data.fechaInicio = new Date(dto.fechaInicio);
       if (dto.fechaFin !== undefined) data.fechaFin = dto.fechaFin ? new Date(dto.fechaFin) : null;
@@ -185,7 +226,54 @@ export class OperacionesService {
           _count: { select: { miembros: true } },
         },
       });
+    }, { timeout: 30_000 });
+  }
+
+  private async revalidarFechas(tx: Prisma.TransactionClient, frenteTrabajoId: string, mineraId: string,
+    fechaInicio: Date, fechaFin: Date | null,
+  ) {
+    const miembros = await tx.frenteTrabajoMiembro.findMany({
+      where: { frenteTrabajoId },
+      select: { id: true, trabajadorId: true, trabajador: { select: { nombres: true, apellidos: true } } },
     });
+    if (!miembros.length) return [];
+    const dia = (fecha: Date) => Date.parse(fecha.toISOString().slice(0, 10));
+    const inicio = dia(fechaInicio);
+    const fin = dia(fechaFin ?? fechaInicio);
+    const limites = new Set([inicio, fin + 86_400_000]);
+    if (fin > inicio) {
+      const vigencias = await tx.matrizRequisito.findMany({
+        where: { mineraId, OR: [
+          { vigenteDesde: { gt: new Date(inicio), lt: new Date(fin + 86_400_000) } },
+          { vigenteHasta: { gte: new Date(inicio), lt: new Date(fin) } },
+        ] },
+        distinct: ['vigenteDesde', 'vigenteHasta'],
+        select: { vigenteDesde: true, vigenteHasta: true },
+      });
+      for (const { vigenteDesde, vigenteHasta } of vigencias) {
+        const desde = dia(vigenteDesde);
+        if (desde > inicio && desde <= fin) limites.add(desde);
+        if (vigenteHasta) {
+          const siguiente = dia(vigenteHasta) + 86_400_000;
+          if (siguiente > inicio && siguiente <= fin) limites.add(siguiente);
+        }
+      }
+    }
+    const cortes = [...limites].sort((a, b) => a - b);
+    const afectados = [];
+    for (const miembro of miembros) {
+      for (let i = 0; i < cortes.length - 1; i++) {
+        const desde = new Date(cortes[i]);
+        const hasta = new Date(cortes[i + 1] - 86_400_000);
+        const alerta = await this.vencimientos.evaluar(tx, {
+          trabajadorId: miembro.trabajadorId, mineraId, fechaInicio: desde, fechaFin: hasta,
+        });
+        if (alerta.requiereOverride) afectados.push({
+          miembroId: miembro.id, trabajador: miembro.trabajador, desde, hasta, ...alerta,
+        });
+      }
+    }
+    return afectados;
   }
 
   async eliminarFrenteTrabajo(id: string, actor: JwtPayload) {
@@ -668,6 +756,7 @@ export class OperacionesService {
     }
 
     return this.prisma.withRlsContext(actor, async (tx: Prisma.TransactionClient) => {
+      await bloquearProgramacion(tx, frenteTrabajoId);
       const frente = await tx.frenteTrabajo.findUnique({ where: { id: frenteTrabajoId } });
       if (!frente) {
         throw new NotFoundException({

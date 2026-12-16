@@ -39,6 +39,7 @@ describe('OperacionesService - Frentes de Trabajo y Miembros (SCRUM-18)', () => 
   beforeEach(() => {
     prismaMock = {
       withRlsContext: jest.fn((_actor, ejecutar) => ejecutar(prismaMock)),
+      $executeRaw: jest.fn(),
       empresaMinera: { findMany: jest.fn().mockResolvedValue([{ empresaId: actorRls.empresaId }]) },
       minera: {
         findUnique: jest.fn().mockResolvedValue(mockMinera),

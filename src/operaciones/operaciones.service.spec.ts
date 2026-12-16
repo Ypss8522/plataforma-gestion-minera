@@ -45,6 +45,7 @@ describe('OperacionesService.agregarMiembro (RN-04 — Programación restrictiva
 
   beforeEach(() => {
     txMock = {
+      $executeRaw: jest.fn(),
       empresaMinera: { findUnique: jest.fn().mockResolvedValue({ activo: true }) },
       trabajador: { findUnique: jest.fn().mockResolvedValue({ id: trabajadorId }) },
       frenteTrabajo: { findUnique: jest.fn().mockResolvedValue(frenteMock) },
