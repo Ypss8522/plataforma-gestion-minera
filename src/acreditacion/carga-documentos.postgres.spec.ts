@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { request } from 'node:http';
+import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { Prisma, RolUsuario } from '@prisma/client';
 import { JwtStrategy } from '../auth/jwt.strategy';
+import { configurarParsersHttp } from '../common/configurar-parsers-http';
 import { JwtPayload } from '../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { StorageService } from '../common/storage/storage.service';
@@ -14,6 +17,7 @@ import { NotificacionesConfig } from '../notificaciones/notificaciones.config';
 import { PrismaService } from '../prisma/prisma.service';
 import { AcreditacionController } from './acreditacion.controller';
 import { AcreditacionService } from './acreditacion.service';
+import { LIMITE_ARCHIVO_BYTES, LIMITE_CUERPO_DOCUMENTO_BYTES, RUTA_DOCUMENTOS } from './constants/documentos.constants';
 import { RecalculoScheduler } from './schedulers/recalculo.scheduler';
 import { RecalculoEstadoService } from './services/recalculo-estado.service';
 
@@ -21,7 +25,7 @@ const adminUrl = process.env.TEST_DATABASE_ADMIN_URL;
 const appUrl = process.env.TEST_DATABASE_APP_URL;
 const suite = adminUrl && appUrl ? describe : describe.skip;
 
-suite('SCRUM-32 autorización de carga por HTTP y RLS', () => {
+suite('Autorización, límites y RLS de carga de documentos', () => {
   const [empresaId, otraEmpresaId, titularId, ajenoId, inexistenteId, tipoId, documentoAjenoId] =
     Array.from({ length: 7 }, () => randomUUID());
   const secret = randomUUID();
@@ -33,14 +37,14 @@ suite('SCRUM-32 autorización de carga por HTTP y RLS', () => {
   const recalc = { recalcularTrabajador: jest.fn().mockResolvedValue(null) };
   let admin: PrismaService;
   let runtime: PrismaService;
-  let app: INestApplication;
+  let app: NestExpressApplication;
   let ruta: string;
 
   const actor = (rol: RolUsuario, empresa: string | null, trabajadorId: string | null = null): JwtPayload => ({
     usuarioId: randomUUID(), email: 'prueba@example.test', rol, empresaId: empresa, trabajadorId,
   });
 
-  function solicitar(usuario: JwtPayload, trabajadorId: string) {
+  function solicitar(usuario: JwtPayload, trabajadorId: string, archivoBase64 = 'JVBERi0xLjQK') {
     return fetch(ruta, {
       method: 'POST',
       headers: {
@@ -49,7 +53,7 @@ suite('SCRUM-32 autorización de carga por HTTP y RLS', () => {
         connection: 'close',
       },
       body: JSON.stringify({
-        trabajadorId, documentoTipoId: tipoId, archivoBase64: 'JVBERi0xLjQK', fechaVencimiento: '2020-01-01',
+        trabajadorId, documentoTipoId: tipoId, archivoBase64, fechaVencimiento: '2020-01-01',
       }),
     });
   }
@@ -81,10 +85,11 @@ suite('SCRUM-32 autorización de carga por HTTP y RLS', () => {
         { provide: APP_GUARD, useClass: JwtAuthGuard },
       ],
     }).compile();
-    app = module.createNestApplication();
+    app = module.createNestApplication<NestExpressApplication>({ bodyParser: false });
+    configurarParsersHttp(app);
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     await app.listen(0, '127.0.0.1');
-    ruta = (await app.getUrl()) + '/api/v1/documentos';
+    ruta = (await app.getUrl()) + RUTA_DOCUMENTOS;
   }, 15_000);
 
   beforeEach(() => {
@@ -142,6 +147,83 @@ suite('SCRUM-32 autorización de carga por HTTP y RLS', () => {
     expect(await respuesta.json()).toMatchObject({ error: { code } });
     expect(storage.subirArchivoBase64).not.toHaveBeenCalled();
     expect(recalc.recalcularTrabajador).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['sin token', undefined, LIMITE_CUERPO_DOCUMENTO_BYTES, 401],
+    ['token inválido', 'inválido', LIMITE_CUERPO_DOCUMENTO_BYTES, 401],
+    ['rol sin acceso', RolUsuario.GERENCIA, LIMITE_CUERPO_DOCUMENTO_BYTES + 1, 403],
+    ['rol autorizado', RolUsuario.RRHH, LIMITE_CUERPO_DOCUMENTO_BYTES + 1, 413],
+  ] as const)('responde sin esperar el cuerpo para %s', async (_caso, credencial, longitud, status) => {
+    const token = credencial === 'inválido' || !credencial ? credencial : jwt.sign(actor(credencial, empresaId));
+    const respuesta = await new Promise<{ status: number | undefined; body: string }>((resolve, reject) => {
+      const url = new URL(ruta);
+      url.pathname = url.pathname.toUpperCase() + '/';
+      const req = request(url, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'content-length': longitud,
+          connection: 'close',
+          ...(token && { authorization: 'Bearer ' + token }),
+        },
+      }, (res) => {
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => { body += chunk; });
+        res.on('error', reject);
+        res.on('end', () => {
+          resolve({ status: res.statusCode, body });
+          req.destroy();
+        });
+      });
+      req.setTimeout(2000, () => req.destroy(new Error('El servidor esperó el cuerpo antes de responder.')));
+      req.on('error', reject);
+      // Anuncia el cuerpo pero deja la conexión sin enviar los bytes restantes.
+      req.write('{');
+    });
+    expect(respuesta.status).toBe(status);
+    if (status === 413) expect(JSON.parse(respuesta.body)).toMatchObject({ error: { code: 'CUERPO_DOCUMENTO_MUY_GRANDE' } });
+    expect(storage.subirArchivoBase64).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [LIMITE_ARCHIVO_BYTES - 1, 201],
+    [LIMITE_ARCHIVO_BYTES, 201],
+    [LIMITE_ARCHIVO_BYTES + 1, 413],
+  ])('aplica el límite al archivo de %i bytes', async (tamaño, status) => {
+    const archivo = Buffer.alloc(tamaño);
+    archivo.write('%PDF-1.4\n');
+    const respuesta = await solicitar(actor(RolUsuario.RRHH, empresaId), titularId, archivo.toString('base64'));
+    expect(respuesta.status).toBe(status);
+    expect(storage.subirArchivoBase64).toHaveBeenCalledTimes(status === 201 ? 1 : 0);
+    const body = await respuesta.json();
+    if (status === 413) expect(body).toMatchObject({ error: { code: 'ARCHIVO_MUY_GRANDE' } });
+  });
+
+  it('devuelve 413 para un JSON demasiado grande enviado sin longitud declarada', async () => {
+    const respuesta = await new Promise<{ status: number | undefined; body: string }>((resolve, reject) => {
+      const req = request(ruta, {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer ' + jwt.sign(actor(RolUsuario.RRHH, empresaId)),
+          'content-type': 'application/json',
+          'transfer-encoding': 'chunked',
+          connection: 'close',
+        },
+      }, (res) => {
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => { body += chunk; });
+        res.on('error', reject);
+        res.on('end', () => resolve({ status: res.statusCode, body }));
+      });
+      req.on('error', reject);
+      req.end(Buffer.alloc(LIMITE_CUERPO_DOCUMENTO_BYTES + 1, 32));
+    });
+    expect(respuesta.status).toBe(413);
+    expect(JSON.parse(respuesta.body)).toMatchObject({ error: { code: 'CUERPO_DOCUMENTO_MUY_GRANDE' } });
+    expect(storage.subirArchivoBase64).not.toHaveBeenCalled();
   });
 
   it.each(['RRHH', 'OPERACIONES', 'TRABAJADOR', 'GERENCIA'] as const)(
