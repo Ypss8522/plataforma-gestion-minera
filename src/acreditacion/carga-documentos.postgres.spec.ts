@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { request } from 'node:http';
+import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
@@ -26,15 +27,25 @@ const adminUrl = process.env.TEST_DATABASE_ADMIN_URL;
 const appUrl = process.env.TEST_DATABASE_APP_URL;
 const suite = adminUrl && appUrl ? describe : describe.skip;
 
+// Una página PDF en blanco y dos imágenes de un píxel.
+const pdfBase64 = [
+  'JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5',
+  'cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudC',
+  'AyIDAgUiAvTWVkaWFCb3ggWzAgMCA3MiA3Ml0gL1Jlc291cmNlcyA8PCA+PiAvQ29udGVudHMgNCAwIFIgPj4KZW5kb2JqCjQgMC',
+  'BvYmoKPDwgL0xlbmd0aCAwID4+CnN0cmVhbQplbmRzdHJlYW0KZW5kb2JqCnhyZWYKMCA1CjAwMDAwMDAwMDAgNjU1MzUgZiAK',
+  'MDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMDU4IDAwMDAwIG4gCjAwMDAwMDAxMTUgMDAwMDAgbiAKMDAwMDAwMDIxNyAwMDAw',
+  'MCBuIAp0cmFpbGVyCjw8IC9TaXplIDUgL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjI2NQolJUVPRgo=',
+].join('');
+const jpegBase64 = '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/'
+  + 'wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVL//2Q==';
+const pngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABAQAAAAA3bvkkAAAACklEQVQI12NoAAAAggCB3UNq9AAAAABJRU5ErkJggg==';
+
 suite('Autorización, límites y RLS de carga de documentos', () => {
   const [empresaId, otraEmpresaId, titularId, ajenoId, inexistenteId, tipoId, documentoAjenoId] =
     Array.from({ length: 7 }, () => randomUUID());
   const secret = randomUUID();
   const jwt = new JwtService({ secret });
-  const storage = {
-    subirArchivoBase64: jest.fn(async () => 'pruebas/' + randomUUID() + '.pdf'),
-    obtenerUrlFirmadaLectura: jest.fn().mockResolvedValue('https://example.test/prueba.pdf'),
-  };
+  let enviar: jest.SpyInstance;
   const recalc = { recalcularTrabajador: jest.fn().mockResolvedValue(null) };
   let admin: PrismaService;
   let runtime: PrismaService;
@@ -45,7 +56,7 @@ suite('Autorización, límites y RLS de carga de documentos', () => {
     usuarioId: randomUUID(), email: 'prueba@example.test', rol, empresaId: empresa, trabajadorId,
   });
 
-  function solicitar(usuario: JwtPayload, trabajadorId: string, archivoBase64 = 'JVBERi0xLjQK') {
+  function solicitar(usuario: JwtPayload, trabajadorId: string, archivoBase64 = pdfBase64, archivoMimeType?: string) {
     return fetch(ruta, {
       method: 'POST',
       headers: {
@@ -54,7 +65,7 @@ suite('Autorización, límites y RLS de carga de documentos', () => {
         connection: 'close',
       },
       body: JSON.stringify({
-        trabajadorId, documentoTipoId: tipoId, archivoBase64, fechaVencimiento: '2020-01-01',
+        trabajadorId, documentoTipoId: tipoId, archivoBase64, archivoMimeType, fechaVencimiento: '2020-01-01',
       }),
     });
   }
@@ -62,6 +73,13 @@ suite('Autorización, límites y RLS de carga de documentos', () => {
   beforeAll(async () => {
     // Esta suite usa actores ficticios y verifica los permisos posteriores a la validación de sesión.
     jest.spyOn(JwtStrategy.prototype, 'validate').mockImplementation(async (actor) => actor as JwtPayload);
+    enviar = jest.spyOn(S3Client.prototype, 'send').mockResolvedValue({ $metadata: {} } as never);
+    const storage = new StorageService(new ConfigService({
+      STORAGE_BUCKET: 'pruebas',
+      STORAGE_ENDPOINT: 'https://storage.example.test',
+      STORAGE_ACCESS_KEY_ID: 'acceso-ficticio',
+      STORAGE_SECRET_ACCESS_KEY: 'llave-ficticia',
+    }));
     admin = new PrismaService({ datasourceUrl: adminUrl });
     runtime = new PrismaService({ datasourceUrl: appUrl });
 
@@ -97,7 +115,7 @@ suite('Autorización, límites y RLS de carga de documentos', () => {
   }, 15_000);
 
   beforeEach(() => {
-    storage.subirArchivoBase64.mockClear();
+    enviar.mockClear();
     recalc.recalcularTrabajador.mockClear();
   });
 
@@ -126,7 +144,7 @@ suite('Autorización, límites y RLS de carga de documentos', () => {
     const respuesta = await solicitar(usuario, expediente);
     const resultado = await respuesta.json();
     expect({ status: respuesta.status, estado: resultado.estadoSemaforo }).toEqual({ status: 201, estado: 'ROJO' });
-    expect(storage.subirArchivoBase64).toHaveBeenCalledTimes(1);
+    expect(enviar).toHaveBeenCalledTimes(1);
     expect(recalc.recalcularTrabajador).toHaveBeenCalledWith(expediente);
     await expect(admin.documento.findUnique({
       where: { id: resultado.id }, include: { notificaciones: true },
@@ -150,7 +168,7 @@ suite('Autorización, límites y RLS de carga de documentos', () => {
     const respuesta = await solicitar(actor(rol, empresa, id), expediente);
     expect(respuesta.status).toBe(status);
     expect(await respuesta.json()).toMatchObject({ error: { code } });
-    expect(storage.subirArchivoBase64).not.toHaveBeenCalled();
+    expect(enviar).not.toHaveBeenCalled();
     expect(recalc.recalcularTrabajador).not.toHaveBeenCalled();
   });
 
@@ -189,7 +207,7 @@ suite('Autorización, límites y RLS de carga de documentos', () => {
     });
     expect(respuesta.status).toBe(status);
     if (status === 413) expect(JSON.parse(respuesta.body)).toMatchObject({ error: { code: 'CUERPO_DOCUMENTO_MUY_GRANDE' } });
-    expect(storage.subirArchivoBase64).not.toHaveBeenCalled();
+    expect(enviar).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -201,7 +219,7 @@ suite('Autorización, límites y RLS de carga de documentos', () => {
     archivo.write('%PDF-1.4\n');
     const respuesta = await solicitar(actor(RolUsuario.RRHH, empresaId), titularId, archivo.toString('base64'));
     expect(respuesta.status).toBe(status);
-    expect(storage.subirArchivoBase64).toHaveBeenCalledTimes(status === 201 ? 1 : 0);
+    expect(enviar).toHaveBeenCalledTimes(status === 201 ? 1 : 0);
     const body = await respuesta.json();
     if (status === 413) expect(body).toMatchObject({ error: { code: 'ARCHIVO_MUY_GRANDE' } });
   });
@@ -228,7 +246,45 @@ suite('Autorización, límites y RLS de carga de documentos', () => {
     });
     expect(respuesta.status).toBe(413);
     expect(JSON.parse(respuesta.body)).toMatchObject({ error: { code: 'CUERPO_DOCUMENTO_MUY_GRANDE' } });
-    expect(storage.subirArchivoBase64).not.toHaveBeenCalled();
+    expect(enviar).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['PDF', pdfBase64, 'image/jpeg', 'application/pdf', 'pdf'],
+    ['JPEG', jpegBase64, 'application/pdf', 'image/jpeg', 'jpg'],
+    ['PNG', pngBase64, undefined, 'image/png', 'png'],
+  ])('usa el tipo real y guarda %s como adjunto', async (_caso, archivo, declarado, mime, extension) => {
+    const respuesta = await solicitar(actor(RolUsuario.RRHH, empresaId), titularId, archivo, declarado);
+    expect(respuesta.status).toBe(201);
+    const { id } = await respuesta.json();
+    expect(enviar).toHaveBeenCalledTimes(1);
+    const [comando] = enviar.mock.calls[0] as [PutObjectCommand];
+    expect(comando).toBeInstanceOf(PutObjectCommand);
+    expect(comando.input).toMatchObject({
+      ContentType: mime,
+      ContentDisposition: 'attachment',
+      Body: Buffer.from(archivo, 'base64'),
+      Key: expect.stringMatching(new RegExp(`\\.${extension}$`)),
+    });
+    await expect(admin.documento.findUnique({ where: { id } }))
+      .resolves.toMatchObject({ archivoUrl: comando.input.Key });
+  });
+
+  it.each([
+    ['HTML declarado como PDF', Buffer.from('<p>Texto de prueba</p>'), 'application/pdf'],
+    ['texto declarado como PDF', Buffer.from('Archivo de texto'), 'application/pdf'],
+    ['bytes sin formato declarados como imagen', Buffer.from([11, 22, 33, 44, 55, 66]), 'image/jpeg'],
+    ['GIF declarado como PNG', Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'), 'image/png'],
+    ['PNG incompleto', Buffer.from(pngBase64, 'base64').subarray(0, 12), 'image/png'],
+    ['archivo vacío', Buffer.alloc(0), 'application/pdf'],
+  ])('rechaza con 400 %s antes de almacenar o crear el documento', async (_caso, archivo, declarado) => {
+    const antes = await admin.documento.count({ where: { trabajadorId: titularId } });
+    const respuesta = await solicitar(actor(RolUsuario.RRHH, empresaId), titularId, archivo.toString('base64'), declarado);
+    expect(respuesta.status).toBe(400);
+    expect(await respuesta.json()).toMatchObject({ error: { code: 'TIPO_ARCHIVO_NO_PERMITIDO' } });
+    expect(enviar).not.toHaveBeenCalled();
+    expect(recalc.recalcularTrabajador).not.toHaveBeenCalled();
+    expect(await admin.documento.count({ where: { trabajadorId: titularId } })).toBe(antes);
   });
 
   it.each(['RRHH', 'OPERACIONES', 'TRABAJADOR', 'GERENCIA'] as const)(

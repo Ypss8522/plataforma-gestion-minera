@@ -39,7 +39,6 @@ describe('Carga de documentos con avisos de vencimiento', () => {
   });
 
   it.each([
-    [{ archivoMimeType: 'application/zip' }, 'TIPO_ARCHIVO_NO_PERMITIDO', 400],
     [{ archivoBase64: 'a'.repeat(14 * 1024 * 1024) }, 'ARCHIVO_MUY_GRANDE', 413],
     [{ fechaVencimiento: undefined }, 'VENCIMIENTO_REQUERIDO', 400],
   ] as const)('devuelve el error de carga %#', async (datos, code, status) => {

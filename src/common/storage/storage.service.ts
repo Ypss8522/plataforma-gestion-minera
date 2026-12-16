@@ -1,11 +1,11 @@
-import { Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { v4 as uuidv4 } from 'uuid';
 import { fromBuffer } from 'file-type';
 
-const MIME_PERMITIDOS = ['image/jpeg', 'image/png', 'application/pdf'];
+const MIME_PERMITIDOS = new Set(['image/jpeg', 'image/png', 'application/pdf']);
 
 @Injectable()
 export class StorageService {
@@ -50,28 +50,30 @@ export class StorageService {
    */
   async subirArchivoBase64(
     base64Data: string,
-    mimeTypeDeclarado: string,
     trabajadorId: string,
     documentoTipoId: string,
   ): Promise<string> {
     const buffer = Buffer.from(base64Data, 'base64');
 
-    const tipoDetectado = await fromBuffer(buffer);
-    const mimeReal = tipoDetectado?.mime ?? mimeTypeDeclarado;
+    // El detector puede lanzar al leer un archivo incompleto.
+    const tipo = await fromBuffer(buffer).catch(() => undefined);
 
-    if (!MIME_PERMITIDOS.includes(mimeReal)) {
-      throw new InternalServerErrorException({
-        error: { code: 'TIPO_ARCHIVO_NO_PERMITIDO', message: 'El contenido del archivo no es un tipo permitido.' },
+    if (!tipo || !MIME_PERMITIDOS.has(tipo.mime)) {
+      throw new BadRequestException({
+        error: { code: 'TIPO_ARCHIVO_NO_PERMITIDO', message: 'Adjunta un archivo PDF, JPEG o PNG que se pueda identificar.' },
       });
     }
 
     try {
-      const extension = mimeReal.split('/')[1] || 'bin';
-      const fileKey = `documentos/${trabajadorId}/${documentoTipoId}/${uuidv4()}.${extension}`;
+      const fileKey = `documentos/${trabajadorId}/${documentoTipoId}/${uuidv4()}.${tipo.ext}`;
 
-      await this.s3Client.send(
-        new PutObjectCommand({ Bucket: this.bucket, Key: fileKey, Body: buffer, ContentType: mimeReal }),
-      );
+      await this.s3Client.send(new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: fileKey,
+        Body: buffer,
+        ContentType: tipo.mime,
+        ContentDisposition: 'attachment',
+      }));
 
       return fileKey;
     } catch (error) {
