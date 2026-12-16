@@ -78,6 +78,12 @@ La ruta valida el JWT y el rol antes de leer el cuerpo de la carga. Una solicitu
 
 El panel envía un archivo Base64 en JSON. El cuerpo completo admite hasta 14 MiB (14 680 064 bytes) para incluir la codificación y los metadatos. Si el archivo supera su límite, la API devuelve `413 ARCHIVO_MUY_GRANDE`. Si el cuerpo supera su límite, devuelve `413 CUERPO_DOCUMENTO_MUY_GRANDE`. Los formularios URL-encoded conservan el límite ordinario de 100 KiB. [SCRUM-36](https://fabianandrealv852.atlassian.net/browse/SCRUM-36)
 
+### Detección y descarga de archivos
+
+La API detecta PDF, JPEG y PNG por su firma binaria. La extensión y el `ContentType` en R2 se obtienen del tipo detectado. `archivoMimeType` sigue siendo un campo opcional del JSON por compatibilidad. Si la firma falta, el detector falla o identifica otro formato, la API devuelve `400 TIPO_ARCHIVO_NO_PERMITIDO` antes de guardar el objeto y el documento. [SCRUM-37](https://fabianandrealv852.atlassian.net/browse/SCRUM-37)
+
+Las cargas nuevas guardan `Content-Disposition: attachment` en los metadatos compatibles de R2. Los enlaces firmados descargan directamente del dominio S3 de Cloudflare. Helmet agrega `X-Content-Type-Options: nosniff` en las respuestas de NestJS. Para garantizar esa cabecera en la respuesta binaria haría falta una capa que controle la entrega del archivo. La descarga de objetos históricos depende de sus metadatos. [Compatibilidad S3 de Cloudflare R2](https://developers.cloudflare.com/r2/api/s3/api/) · [Enlaces prefirmados de Cloudflare R2](https://developers.cloudflare.com/r2/api/s3/presigned-urls/)
+
 ## Verificación y despliegue
 
 En CI, `prisma/ci-minera-app.sql` crea el rol restringido antes de migrar. La conexión de administración se usa para las migraciones y para preparar y limpiar las filas de prueba. Los servicios, las rutas HTTP y las comprobaciones de RLS se conectan directamente como `minera_app`.

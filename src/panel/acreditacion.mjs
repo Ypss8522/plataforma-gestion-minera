@@ -153,7 +153,7 @@ function ficha(node, worker, ctx, rrhh) {
           link.href = url.href;
           link.target = '_blank';
           link.rel = 'noopener noreferrer';
-          link.textContent = 'Abrir documento';
+          link.textContent = 'Ver o descargar documento';
           status.replaceChildren(link);
           link.focus();
         } catch (error) {
