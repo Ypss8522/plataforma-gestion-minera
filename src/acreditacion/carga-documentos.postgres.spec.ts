@@ -11,6 +11,7 @@ import { JwtStrategy } from '../auth/jwt.strategy';
 import { configurarParsersHttp } from '../common/configurar-parsers-http';
 import { JwtPayload } from '../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../common/guards/roles.guard';
 import { StorageService } from '../common/storage/storage.service';
 import { AvisosVencimientoService } from '../notificaciones/avisos-vencimiento.service';
 import { NotificacionesConfig } from '../notificaciones/notificaciones.config';
@@ -83,6 +84,7 @@ suite('Autorización, límites y RLS de carga de documentos', () => {
         { provide: NotificacionesConfig, useValue: { activaDesde: new Date('2000-01-01') } },
         { provide: ConfigService, useValue: { get: () => secret } },
         { provide: APP_GUARD, useClass: JwtAuthGuard },
+        { provide: APP_GUARD, useClass: RolesGuard },
       ],
     }).compile();
     app = module.createNestApplication<NestExpressApplication>({ bodyParser: false });

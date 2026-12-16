@@ -2,13 +2,12 @@ import { PaginaNotificacionesDto } from './pagina-notificaciones.dto';
 import { Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Query, UseGuards, Req } from '@nestjs/common';
 import { Request } from 'express';
 import { Roles } from '../common/decorators/roles.decorator';
-import { RolesGuard } from '../common/guards/roles.guard';
 import { MobileSelfAccessGuard } from '../common/guards/mobile-self-access.guard';
 import { MobileService } from './mobile.service';
 import { RolUsuario } from '@prisma/client';
 
 @Controller('api/v1/mobile')
-@UseGuards(RolesGuard, MobileSelfAccessGuard)
+@UseGuards(MobileSelfAccessGuard)
 @Roles(RolUsuario.TRABAJADOR)
 export class MobileController {
   constructor(private readonly mobileService: MobileService) {}

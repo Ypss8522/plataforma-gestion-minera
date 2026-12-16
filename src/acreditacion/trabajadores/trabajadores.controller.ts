@@ -1,18 +1,16 @@
 import {
   BadRequestException, Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseBoolPipe,
-  ParseUUIDPipe, Patch, Post, Query, UploadedFile, UseGuards, UseInterceptors,
+  ParseUUIDPipe, Patch, Post, Query, UploadedFile, UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { RolUsuario } from '@prisma/client';
 import { CurrentUser, JwtPayload } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
-import { RolesGuard } from '../../common/guards/roles.guard';
 import { MAX_ARCHIVO_TRABAJADORES } from './importacion-trabajadores.parser';
 import { BuscarTrabajadoresDto, CrearTrabajadorDto, EditarTrabajadorDto, ImportarTrabajadoresDto, ListarTrabajadoresDto } from './trabajadores.dto';
 import { TrabajadoresService } from './trabajadores.service';
 
 @Controller('api/v1/trabajadores')
-@UseGuards(RolesGuard)
 @Roles(RolUsuario.RRHH, RolUsuario.SUPER_ADMIN)
 export class TrabajadoresController {
   constructor(private readonly trabajadores: TrabajadoresService) {}

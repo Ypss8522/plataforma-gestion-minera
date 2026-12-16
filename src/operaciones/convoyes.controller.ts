@@ -1,8 +1,7 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { IsOptional, IsString, IsUUID, Matches } from 'class-validator';
 import { CurrentUser, JwtPayload } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
-import { RolesGuard } from '../common/guards/roles.guard';
 import { ConvoyesService } from './convoyes.service';
 
 class CrearConvoyDto {
@@ -24,7 +23,6 @@ class MiembroConvoyDto {
 }
 
 @Controller('api/v1/convoyes')
-@UseGuards(RolesGuard)
 @Roles('OPERACIONES', 'GERENCIA', 'SUPER_ADMIN')
 export class ConvoyesController {
   constructor(private readonly convoyes: ConvoyesService) {}

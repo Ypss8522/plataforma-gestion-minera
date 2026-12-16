@@ -15,9 +15,17 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO minera_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO minera_app;
 ```
 
+## Acceso a rutas HTTP
+
+El guard global de JWT se ejecuta antes de `RolesGuard`. Cada ruta declara una lista de roles con `@Roles(...)` o se marca explícitamente con `@Public()`. `@Roles` puede declararse en el controlador y sobrescribirse en un método. Una solicitud con sesión válida recibe `403 ROL_NO_AUTORIZADO` si la ruta carece de roles, si la lista está vacía o si el rol del usuario queda fuera de ella.
+
+El inicio de sesión y las rutas de salud usan `@Public()`. El disparador interno de notificaciones usa ese decorador para aceptar llamadas sin JWT y verifica su propio secreto en `x-notificaciones-secret`. Las rutas móviles exigen el rol `TRABAJADOR` y `MobileSelfAccessGuard` comprueba que los datos correspondan a su sesión. [SCRUM-40](https://fabianandrealv852.atlassian.net/browse/SCRUM-40)
+
 ## Ámbito por empresa
 
 La auditoría `prisma/verificar-rls.sql` comprueba la protección efectiva de 12 tablas y sus 38 políticas. La API configura `app.rol`, `app.trabajador_id` y `app.empresa_id` con parámetros locales a la transacción. Las consultas y sus relaciones deben usar el cliente de esa transacción.
+
+`withRlsContext` admite los roles de `RolUsuario` y el contexto interno `SISTEMA_NOTIFICACIONES`. Los identificadores se pasan como texto parametrizado en `set_config`. Un contexto con un rol desconocido o un identificador inválido se rechaza antes de iniciar la transacción. Cuando falta un identificador, se configura una cadena vacía y RLS restringe el ámbito según la política de la tabla.
 
 | Contexto | Ámbito de lectura |
 | --- | --- |

@@ -1,5 +1,4 @@
 import { HttpStatus, ValidationPipe } from '@nestjs/common';
-import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
 import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host';
 import { RolUsuario } from '@prisma/client';
@@ -13,10 +12,6 @@ const guard = new RolesGuard(new Reflector());
 const rutas = ['listar', 'buscar', 'obtener', 'crear', 'importar', 'editar', 'darDeBaja'] as const;
 const pipe = new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true });
 const alta = { empresaId: 'a064a930-c6f2-41f7-bafa-6263ed497ded', dni: '01234567', nombres: 'Ana', apellidos: 'Prueba', fechaIngreso: '2026-02-03' };
-
-it('aplica RolesGuard al controlador', () => {
-  expect(Reflect.getMetadata(GUARDS_METADATA, TrabajadoresController)).toContain(RolesGuard);
-});
 
 it.each(rutas)('autoriza solo a RRHH y SUPER_ADMIN para %s', ruta => {
   const contexto = (rol?: RolUsuario) => new ExecutionContextHost(

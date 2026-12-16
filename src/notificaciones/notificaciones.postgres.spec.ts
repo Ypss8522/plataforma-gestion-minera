@@ -11,6 +11,7 @@ import { Prisma } from '@prisma/client';
 import { RecalculoEstadoService } from '../acreditacion/services/recalculo-estado.service';
 import { JwtStrategy } from '../auth/jwt.strategy';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../common/guards/roles.guard';
 import { MobileModule } from '../mobile/mobile.module';
 import { PrismaService } from '../prisma/prisma.service';
 import { PrismaModule } from '../prisma/prisma.module';
@@ -72,7 +73,8 @@ suite('SCRUM-23 HTTP, RLS y PostgreSQL', () => {
         { provide: NotificacionesConfig, useValue: config },
         { provide: RecalculoScheduler, useValue: { encolarRecalculoDiario: encolar } },
         JwtStrategy, { provide: ConfigService, useValue: { get: () => secret } },
-        { provide: APP_GUARD, useClass: ThrottlerGuard }, { provide: APP_GUARD, useClass: JwtAuthGuard }],
+        { provide: APP_GUARD, useClass: ThrottlerGuard }, { provide: APP_GUARD, useClass: JwtAuthGuard },
+        { provide: APP_GUARD, useClass: RolesGuard }],
     }).overrideProvider(PrismaService).useValue(restringido).compile();
     app = modulo.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));

@@ -7,6 +7,7 @@ import { Test } from '@nestjs/testing';
 import { Prisma, RolUsuario } from '@prisma/client';
 import { JwtStrategy } from '../auth/jwt.strategy';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../common/guards/roles.guard';
 import { PrismaModule } from '../prisma/prisma.module';
 import { PrismaService } from '../prisma/prisma.service';
 import { GerenciaModule } from './gerencia.module';
@@ -56,7 +57,8 @@ suite('SCRUM-22 HTTP, RLS y PostgreSQL', () => {
     const module = await Test.createTestingModule({
       imports: [PrismaModule, GerenciaModule],
       providers: [JwtStrategy, { provide: ConfigService, useValue: { get: () => secret } },
-        { provide: APP_GUARD, useClass: JwtAuthGuard }],
+        { provide: APP_GUARD, useClass: JwtAuthGuard },
+        { provide: APP_GUARD, useClass: RolesGuard }],
     }).overrideProvider(PrismaService).useValue(runtime).compile();
     app = module.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));

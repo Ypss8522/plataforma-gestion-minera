@@ -11,11 +11,9 @@ import {
   Post,
   Put,
   Query,
-  UseGuards,
 } from '@nestjs/common';
 import { RolUsuario } from '@prisma/client';
 import { Roles } from '../../common/decorators/roles.decorator';
-import { RolesGuard } from '../../common/guards/roles.guard';
 import {
   ActualizarCargoDto,
   ActualizarDocumentoTipoDto,
@@ -32,7 +30,6 @@ import {
 import { MatrizConfigService } from './matriz-config.service';
 
 @Controller('api/v1')
-@UseGuards(RolesGuard)
 export class MatrizConfigController {
   constructor(private readonly matrizConfigService: MatrizConfigService) {}
 
