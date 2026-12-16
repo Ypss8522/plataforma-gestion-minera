@@ -3,6 +3,7 @@ import { PaginaNotificacionesDto } from './pagina-notificaciones.dto';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { MiEstadoDto } from './mi-estado.dto';
+import { PRIORIDAD_EVIDENCIA } from '../acreditacion/utils/evidencia-documental.util';
 
 @Injectable()
 export class MobileService {
@@ -33,14 +34,23 @@ export class MobileService {
 
       const documentos = await tx.documento.findMany({
         where: { trabajadorId },
-        select: { documentoTipo: { select: { nombre: true } }, estadoSemaforo: true, fechaVencimiento: true },
-        orderBy: { fechaVencimiento: 'asc' },
+        select: { documentoTipoId: true, documentoTipo: { select: { nombre: true } }, estadoSemaforo: true, fechaVencimiento: true },
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
       });
+      const mejorPorTipo = new Map<string, typeof documentos[number]>();
+      for (const documento of documentos) {
+        const anterior = mejorPorTipo.get(documento.documentoTipoId);
+        if (!anterior || PRIORIDAD_EVIDENCIA[documento.estadoSemaforo] > PRIORIDAD_EVIDENCIA[anterior.estadoSemaforo]) {
+          mejorPorTipo.set(documento.documentoTipoId, documento);
+        }
+      }
+      const evidencias = [...mejorPorTipo.values()].sort((a, b) =>
+        (a.fechaVencimiento?.getTime() ?? Number.MAX_SAFE_INTEGER) - (b.fechaVencimiento?.getTime() ?? Number.MAX_SAFE_INTEGER));
 
       return {
         trabajador: { nombres: trabajador.nombres.trim().split(/\s+/, 1)[0] },
         contextos: contextos.map((contexto) => ({ ...contexto, porcentajeAvance: contexto.porcentajeAvance.toString() })),
-        documentos: documentos.map((d) => ({
+        documentos: evidencias.map((d) => ({
           documentoTipo: d.documentoTipo.nombre,
           estadoSemaforo: d.estadoSemaforo,
           fechaVencimiento: d.fechaVencimiento,

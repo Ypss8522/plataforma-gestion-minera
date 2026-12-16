@@ -152,6 +152,7 @@ function resumen(datos) {
   const nombre = datos.trabajador.nombres.trim().split(/\s+/)[0];
   if (nombre) vista.querySelector('h1').textContent = 'Hola, ' + nombre;
   vista.append(elemento('h2', 'Mis documentos registrados'));
+  vista.append(elemento('p', 'Consulta el estado de un documento por tipo. La habilitación depende de los requisitos de tu minera y cargo.'));
   if (!datos.documentos.length) {
     vista.append(elemento('p', 'Todavía no tienes documentos registrados.'));
     return;
