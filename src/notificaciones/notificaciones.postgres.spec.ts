@@ -9,6 +9,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { Test } from '@nestjs/testing';
 import { Prisma } from '@prisma/client';
 import { RecalculoEstadoService } from '../acreditacion/services/recalculo-estado.service';
+import type { JwtPayload } from '../common/decorators/current-user.decorator';
 import { JwtStrategy } from '../auth/jwt.strategy';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -64,6 +65,8 @@ suite('SCRUM-23 HTTP, RLS y PostgreSQL', () => {
   }
 
   beforeAll(async () => {
+    // Esta suite usa actores ficticios y verifica los permisos posteriores a la validación de sesión.
+    jest.spyOn(JwtStrategy.prototype, 'validate').mockImplementation(async (actor) => actor as JwtPayload);
     prisma = new PrismaService({ datasourceUrl: adminUrl });
     restringido = new PrismaService({ datasourceUrl: appUrl });
     const modulo = await Test.createTestingModule({
@@ -117,6 +120,7 @@ suite('SCRUM-23 HTTP, RLS y PostgreSQL', () => {
   }, 15_000);
 
   afterAll(async () => {
+    jest.restoreAllMocks();
     if (!prisma) return;
     try {
       await prisma.envioNotificacion.deleteMany({ where: { usuarioId: { in: [usuarioId, rrhhId, otroRrhhId, ...cuentasCuota] } } });

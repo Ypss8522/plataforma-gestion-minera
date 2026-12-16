@@ -60,6 +60,8 @@ suite('Autorización, límites y RLS de carga de documentos', () => {
   }
 
   beforeAll(async () => {
+    // Esta suite usa actores ficticios y verifica los permisos posteriores a la validación de sesión.
+    jest.spyOn(JwtStrategy.prototype, 'validate').mockImplementation(async (actor) => actor as JwtPayload);
     admin = new PrismaService({ datasourceUrl: adminUrl });
     runtime = new PrismaService({ datasourceUrl: appUrl });
 
@@ -100,6 +102,7 @@ suite('Autorización, límites y RLS de carga de documentos', () => {
   });
 
   afterAll(async () => {
+    jest.restoreAllMocks();
     try {
       await app?.close();
       if (!admin) return;

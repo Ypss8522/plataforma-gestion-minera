@@ -17,6 +17,7 @@ export async function entorno({ demo = false } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'pwa-minera-'));
   const config = { rechazar: false, demora: 0, segundos: 28800, rol: 'TRABAJADOR' };
   const cuentas = new Map();
+  let codigoUsado = false;
   const leidos = new Set();
   const fecha = dias => new Date(Date.now() + dias * 86400000).toISOString().slice(0, 10);
   const tipos = ['Licencia de conducir', 'Curso de seguridad', 'Examen médico'];
@@ -46,17 +47,28 @@ export async function entorno({ demo = false } = {}) {
       let body = '';
       for await (const data of req) body += data;
       const { email, password } = JSON.parse(body);
-      if (!['rosa@example.test', 'luis@example.test'].includes(email) || password !== 'solo-demo') return res.writeHead(401).end();
+      const cuentaAsignada = email === 'trab-12345678ab' && codigoUsado && password === 'mi nueva clave';
+      if (!cuentaAsignada && (!['rosa@example.test', 'luis@example.test'].includes(email) || password !== 'solo-demo')) {
+        return res.writeHead(401).end();
+      }
       const payload = Buffer.from(JSON.stringify({ sub: email, exp: Math.floor(Date.now()/1000) + config.segundos })).toString('base64url');
       const token = 'demo.' + payload + '.local';
-      cuentas.set(token, email.startsWith('rosa') ? 'Rosa' : 'Luis');
+      cuentas.set(token, cuentaAsignada || email.startsWith('rosa') ? 'Rosa' : 'Luis');
       return res.end(JSON.stringify({ accessToken: token, usuario: { rol: config.rol } }));
+    }
+    if (req.url === '/api/v1/auth/acceso-trabajador' && req.method === 'POST') {
+      let body = '';
+      for await (const data of req) body += data;
+      const { codigo, password } = JSON.parse(body);
+      if (codigoUsado || codigo !== 'codigo-local' || password !== 'mi nueva clave') return res.writeHead(400).end();
+      codigoUsado = true;
+      return res.writeHead(204).end();
     }
     const nombre = cuentas.get(req.headers.authorization?.slice(7));
     if (config.rechazar || !nombre) return res.writeHead(401).end();
     if (req.url === '/api/v1/mobile/mi-estado') {
       if (config.demora) await new Promise(resolve => setTimeout(resolve, config.demora));
-      return res.end(JSON.stringify({ trabajador: { nombres: nombre, dni: 'DNI-FICTICIO' }, contextos: [],
+      return res.end(JSON.stringify({ trabajador: { nombres: nombre }, contextos: [],
         documentos: tipos.map((tipo, i) => ({ documentoTipo: tipo, estadoSemaforo: ['ROJO','AMARILLO','VERDE'][i], fechaVencimiento: fecha([-3,12,70][i]) })) }));
     }
     if (req.url === '/api/v1/mobile/mis-notificaciones?page=1&limit=20') {

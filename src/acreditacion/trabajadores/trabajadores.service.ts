@@ -1,5 +1,6 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { EstadoGeneralTrabajador, Prisma, RolUsuario } from '@prisma/client';
+import { entradaAuditoriaAcceso, prepararCuentaTrabajador } from '../../auth/acceso-trabajador';
 import { JwtPayload } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
 import { buscarTrabajadoresPorApellido } from './busqueda-trabajadores.query';
@@ -86,12 +87,16 @@ export class TrabajadoresService {
     const { total, validas, errores } = await parsearTrabajadores(archivo, empresaId);
     await this.prisma.withRlsContext(actor, (tx: Prisma.TransactionClient) => this.verificarEmpresa(tx, empresaId));
     let aceptadas = 0;
+    const accesos: ({ fila: number } & ReturnType<typeof prepararCuentaTrabajador>['entrega'])[] = [];
+    const erroresAcceso: { fila: number; motivo: string }[] = [];
     for (let i = 0; i < validas.length; i += LOTE_IMPORTACION) {
       const lote = validas.slice(i, i + LOTE_IMPORTACION);
-      const erroresLote = await this.prisma.withRlsContext(actor, (tx: Prisma.TransactionClient) =>
-        this.procesarLote(tx, lote, dryRun));
-      aceptadas += lote.length - erroresLote.length;
-      errores.push(...erroresLote);
+      const resultado = await this.prisma.withRlsContext(actor, (tx: Prisma.TransactionClient) =>
+        this.procesarLote(tx, lote, dryRun, actor.usuarioId));
+      aceptadas += lote.length - resultado.errores.length;
+      errores.push(...resultado.errores);
+      accesos.push(...resultado.accesos);
+      erroresAcceso.push(...resultado.erroresAcceso);
     }
     return {
       total,
@@ -99,15 +104,16 @@ export class TrabajadoresService {
       validas: aceptadas,
       rechazadas: errores.length,
       errores: errores.sort((a, b) => a.fila - b.fila),
+      ...((accesos.length || erroresAcceso.length) && { accesos, erroresAcceso }),
     };
   }
 
-  private async procesarLote(tx: Prisma.TransactionClient, lote: FilaValida[], dryRun: boolean) {
+  private async procesarLote(tx: Prisma.TransactionClient, lote: FilaValida[], dryRun: boolean, actorId: string) {
     const dnis = lote.map(({ datos }) => datos.dni);
     if (dryRun) {
       const existentes = await tx.trabajador.findMany({ where: { dni: { in: dnis } }, select: { dni: true } });
       const ocupados = new Set(existentes.map(({ dni }) => dni));
-      return lote.filter(({ datos }) => ocupados.has(datos.dni)).map(errorDniExistente);
+      return { errores: lote.filter(({ datos }) => ocupados.has(datos.dni)).map(errorDniExistente), accesos: [], erroresAcceso: [] };
     }
 
     // PostgreSQL omite también los DNI insertados concurrentemente. El RETURNING identifica las altas del lote.
@@ -120,6 +126,7 @@ export class TrabajadoresService {
     const tags = await this.resolverTags(tx, lote.flatMap(({ datos }) => idsPorDni.has(datos.dni) ? datos.tags ?? [] : []));
     const errores: ErrorImportacion[] = [];
     const asignaciones: Prisma.TrabajadorTagCreateManyInput[] = [];
+    const cuentas: ({ fila: number } & ReturnType<typeof prepararCuentaTrabajador>)[] = [];
     for (const fila of lote) {
       const id = idsPorDni.get(fila.datos.dni);
       if (!id) {
@@ -127,9 +134,26 @@ export class TrabajadoresService {
         continue;
       }
       for (const nombre of fila.datos.tags ?? []) asignaciones.push({ trabajadorId: id, tagId: tags.get(nombre)! });
+      if (fila.correoAcceso) cuentas.push({ fila: fila.fila, ...prepararCuentaTrabajador(id, fila.datos.empresaId, fila.correoAcceso) });
     }
     if (asignaciones.length) await tx.trabajadorTag.createMany({ data: asignaciones });
-    return errores;
+    if (!cuentas.length) return { errores, accesos: [], erroresAcceso: [] };
+    const filas = await tx.usuario.createManyAndReturn({
+      data: cuentas.map(({ datos }) => datos).sort((a, b) => a.email.localeCompare(b.email)),
+      skipDuplicates: true,
+      select: { id: true, trabajadorId: true },
+    });
+    const ids = new Map(filas.map(({ id, trabajadorId }) => [trabajadorId, id]));
+    const accesos: ({ fila: number } & ReturnType<typeof prepararCuentaTrabajador>['entrega'])[] = [];
+    const erroresAcceso: { fila: number; motivo: string }[] = [];
+    const eventos = cuentas.map(({ fila, datos, entrega }) => {
+      const id = ids.get(datos.trabajadorId);
+      if (id) accesos.push({ fila, ...entrega });
+      else erroresAcceso.push({ fila, motivo: 'El acceso no está disponible. Revisa este expediente.' });
+      return entradaAuditoriaAcceso(id ? 'CREAR_ACCESO_MASIVO' : 'CREAR_ACCESO_MASIVO_RECHAZADO', actorId, id);
+    });
+    await tx.auditoriaLog.createMany({ data: eventos });
+    return { errores, accesos, erroresAcceso };
   }
 
   private async buscarTrabajador(tx: Prisma.TransactionClient, id: string) {

@@ -9,7 +9,7 @@ const estados = {
   ROJO: ['✕', 'VENCIDO'], AMARILLO: ['⚠', 'POR VENCER'], VERDE: ['✓', 'VIGENTE'],
 };
 const fecha = new Intl.DateTimeFormat('es-PE', { dateStyle: 'long', timeZone: 'UTC' });
-const sesionTerminada = 'Tu sesión terminó. Ingresa otra vez con tu correo y contraseña.';
+const sesionTerminada = 'Tu sesión terminó. Ingresa otra vez con tu usuario y contraseña.';
 let sesion;
 let temporizador;
 let consulta;
@@ -53,12 +53,12 @@ function cerrar(aviso = '') {
   $('#salir').hidden = true;
   encabezado('Ingresar', 'Consulta tus documentos y avisos de vencimiento.');
   const form = elemento('form');
-  form.innerHTML = `<label>Correo electrónico<input type="email" name="email" autocomplete="username" autocapitalize="none" required></label>
+  form.innerHTML = `<label>Usuario o correo electrónico<input type="text" name="email" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" required></label>
     <div><label for="clave">Contraseña</label><div class="clave">
     <input id="clave" name="password" type="password" autocomplete="current-password" required>
     <button type="button" aria-controls="clave" id="mostrar">Mostrar</button></div></div>
     <button class="primario" type="submit">Ingresar</button>`;
-  vista.append(form);
+  vista.append(form, boton('Primer acceso u olvidé mi contraseña', abrirCodigo));
   mensaje.textContent = aviso;
   $('#mostrar').onclick = event => {
     const input = form.elements.password;
@@ -87,7 +87,47 @@ function cerrar(aviso = '') {
       abrir('inicio');
     } catch (error) {
       if (!signal.aborted) mensaje.textContent = error.status === 401
-        ? 'Revisa tu correo y contraseña e intenta otra vez.' : textoError(error);
+        ? 'Revisa tu usuario y contraseña e intenta otra vez.' : textoError(error);
+    } finally { submit.disabled = false; }
+  };
+}
+
+function abrirCodigo() {
+  consulta?.abort();
+  pantalla = 'codigo';
+  mensaje.textContent = '';
+  encabezado('Crea tu contraseña', 'Pide un código a Recursos Humanos. Tienes 30 minutos para usarlo.');
+  const form = elemento('form');
+  form.innerHTML = `<label>Código de acceso<input name="codigo" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="128" required></label>
+    <label>Nueva contraseña<input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="72" required></label>
+    <label>Repite tu contraseña<input name="repetir" type="password" autocomplete="new-password" required></label>
+    <button class="primario" type="submit">Guardar contraseña</button>`;
+  vista.append(form, boton('Volver a ingresar', () => cerrar()));
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const { codigo, password, repetir } = form.elements;
+    if (password.value !== repetir.value) {
+      mensaje.textContent = 'Las contraseñas deben coincidir.';
+      repetir.focus();
+      return;
+    }
+    if (new TextEncoder().encode(password.value).length > 72) {
+      mensaje.textContent = 'La contraseña es demasiado larga. Prueba con una más corta.';
+      password.focus();
+      return;
+    }
+    const submit = form.querySelector('[type=submit]');
+    submit.disabled = true;
+    consulta = new AbortController();
+    const { signal } = consulta;
+    try {
+      await solicitar('auth/acceso-trabajador', { method: 'POST', signal,
+        body: { codigo: codigo.value.trim(), password: password.value } });
+      if (!signal.aborted) cerrar('Contraseña guardada. Ya puedes ingresar.');
+    } catch (error) {
+      if (!signal.aborted) mensaje.textContent = error.status === 400
+        ? 'Revisa el código. Usa 10 caracteres o más. Si el código venció, pide otro a Recursos Humanos.'
+        : textoError(error);
     } finally { submit.disabled = false; }
   };
 }

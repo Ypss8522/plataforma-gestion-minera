@@ -1,5 +1,5 @@
 import {
-  BadRequestException, Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseBoolPipe,
+  BadRequestException, Body, Controller, Delete, Get, Header, HttpCode, HttpStatus, Param, ParseBoolPipe,
   ParseUUIDPipe, Patch, Post, Query, UploadedFile, UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -37,6 +37,7 @@ export class TrabajadoresController {
 
   @Post('importar')
   @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
   @UseInterceptors(FileInterceptor('archivo', {
     limits: { fileSize: MAX_ARCHIVO_TRABAJADORES, files: 1, fields: 1, fieldSize: 128 },
   }))

@@ -187,7 +187,7 @@ function mostrarVista(focus = false) {
   if (focus) content.focus();
   secciones[seccion].vista(container, {
     request: (path, config) => solicitar(path, { ...config, signal }),
-    minera, mineraId, ...catalogos, rol: sesion.usuario.rol, signal,
+    minera, mineraId, ...catalogos, rol: sesion.usuario.rol, empresaId: sesion.usuario.empresaId, signal,
   });
 }
 
