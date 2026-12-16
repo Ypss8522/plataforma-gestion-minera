@@ -18,6 +18,7 @@ suite('SCRUM-19 en PostgreSQL', () => {
   const trabajadoresIds = [trabajadorId, trabajadorRenovadoId, trabajadorSinCargoId];
   const documentoTipoId = randomUUID();
   const frenteTrabajoId = randomUUID();
+  const frenteEditarId = randomUUID();
   const usuarioId = randomUUID();
   const actor = { usuarioId, rol: 'OPERACIONES', email: 'pruebas@example.test', empresaId, trabajadorId: null };
   const dto = { trabajadorId, rolEnFrente: RolEnFrente.AYUDANTE, tipoAsignacion: TipoAsignacion.FIJO };
@@ -52,6 +53,10 @@ suite('SCRUM-19 en PostgreSQL', () => {
       await tx.frenteTrabajo.create({ data: {
         id: frenteTrabajoId, mineraId, empresaId, nombre: 'Frente de prueba', fechaInicio: new Date('2026-12-05'), fechaFin: new Date('2026-12-10'),
       } });
+      await tx.frenteTrabajo.create({ data: {
+        id: frenteEditarId, mineraId, empresaId, nombre: 'Frente para edición',
+        fechaInicio: new Date('2026-12-05'), fechaFin: new Date('2026-12-06'),
+      } });
     });
   });
 
@@ -59,8 +64,8 @@ suite('SCRUM-19 en PostgreSQL', () => {
     try {
       await prisma.$transaction(async tx => {
         await tx.auditoriaLog.deleteMany({ where: { usuarioId } });
-        await tx.frenteTrabajoMiembro.deleteMany({ where: { frenteTrabajoId } });
-        await tx.frenteTrabajo.deleteMany({ where: { id: frenteTrabajoId } });
+        await tx.frenteTrabajoMiembro.deleteMany({ where: { frenteTrabajoId: { in: [frenteTrabajoId, frenteEditarId] } } });
+        await tx.frenteTrabajo.deleteMany({ where: { id: { in: [frenteTrabajoId, frenteEditarId] } } });
         await tx.trabajadorEstadoContexto.deleteMany({ where: { trabajadorId: { in: trabajadoresIds } } });
         await tx.documento.deleteMany({ where: { trabajadorId: { in: trabajadoresIds } } });
         await tx.matrizRequisito.deleteMany({ where: { documentoTipoId } });
@@ -123,5 +128,31 @@ suite('SCRUM-19 en PostgreSQL', () => {
     expect(await prisma.auditoriaLog.findFirst({ where: { usuarioId, entidadId: asignacion.id } })).toMatchObject({
       accion: 'OVERRIDE_ASIGNACION', detalle: { trabajadorId: trabajadorSinCargoId, motivo, codigoAlerta: 'CARGO_NO_DETERMINADO' },
     });
+  });
+
+  it('bloquea la ampliación con vencimientos y permite una excepción auditada o acortar el rango', async () => {
+    const afectado = await servicio.agregarMiembro(frenteEditarId, dto, actor);
+    const disponible = await servicio.agregarMiembro(frenteEditarId, { ...dto, trabajadorId: trabajadorRenovadoId }, actor);
+    const fechas = { fechaFin: '2026-12-10' };
+
+    await expect(servicio.actualizarFrenteTrabajo(frenteEditarId, fechas, actor)).rejects.toMatchObject({
+      status: 409, response: { error: { code: 'FECHAS_FRENTE_CON_ALERTAS', detalle: {
+        miembrosAfectados: [{ miembroId: afectado.id, documentosBloqueantes: [{ documentoTipoId, estado: 'AMARILLO' }] }],
+      } } },
+    });
+    await expect(prisma.frenteTrabajo.findUnique({ where: { id: frenteEditarId } }))
+      .resolves.toMatchObject({ fechaFin: new Date('2026-12-06') });
+    const override = { ...fechas, forzarOverride: true, overrideMotivo: 'Trabajo urgente' };
+    await expect(servicio.actualizarFrenteTrabajo(frenteEditarId, override, { ...actor, rol: 'RRHH' }))
+      .rejects.toMatchObject({ status: 403 });
+    await expect(servicio.actualizarFrenteTrabajo(frenteEditarId, { ...override, overrideMotivo: ' ' }, actor))
+      .rejects.toMatchObject({ status: 400 });
+    await expect(servicio.actualizarFrenteTrabajo(frenteEditarId, override, actor))
+      .resolves.toMatchObject({ fechaFin: new Date('2026-12-10') });
+    await expect(prisma.auditoriaLog.findFirst({ where: { entidadId: frenteEditarId } }))
+      .resolves.toMatchObject({ accion: 'OVERRIDE_FECHAS_FRENTE', detalle: { miembroIds: [afectado.id], motivo: 'Trabajo urgente' } });
+    await expect(prisma.frenteTrabajoMiembro.findUnique({ where: { id: disponible.id } })).resolves.toMatchObject({ fueOverride: false });
+    await expect(servicio.actualizarFrenteTrabajo(frenteEditarId, { fechaFin: '2026-12-06' }, actor))
+      .resolves.toMatchObject({ fechaFin: new Date('2026-12-06') });
   });
 });
