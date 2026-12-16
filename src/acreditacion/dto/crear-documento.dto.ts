@@ -18,6 +18,7 @@ export class CrearDocumentoDto {
   @IsString()
   archivoBase64: string;
 
+  // Campo de compatibilidad. El almacenamiento detecta el tipo desde el archivo.
   @IsOptional()
   @IsString()
   archivoMimeType?: string;

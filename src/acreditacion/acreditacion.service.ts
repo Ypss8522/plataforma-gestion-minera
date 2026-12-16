@@ -9,8 +9,6 @@ import { calcularEstadoSemaforo } from '../common/utils/semaforo.util';
 import { RecalculoEstadoService } from './services/recalculo-estado.service';
 import { LIMITE_ARCHIVO_BYTES } from './constants/documentos.constants';
 
-const MIME_PERMITIDOS = ['image/jpeg', 'image/png', 'application/pdf'];
-
 @Injectable()
 export class AcreditacionService {
   private readonly logger = new Logger(AcreditacionService.name);
@@ -46,8 +44,7 @@ export class AcreditacionService {
       });
     }
 
-    const mimeType = dto.archivoMimeType || 'application/pdf';
-    this.validarArchivo(dto.archivoBase64, mimeType);
+    this.validarTamanoArchivo(dto.archivoBase64);
 
     if (tipo.requiereVencimiento && !dto.fechaVencimiento) {
       throw new BadRequestException({
@@ -60,7 +57,6 @@ export class AcreditacionService {
 
     const fileKey = await this.storageService.subirArchivoBase64(
       dto.archivoBase64,
-      mimeType,
       dto.trabajadorId,
       dto.documentoTipoId,
     );
@@ -104,12 +100,7 @@ export class AcreditacionService {
     });
   }
 
-  private validarArchivo(base64: string, mimeType: string) {
-    if (!MIME_PERMITIDOS.includes(mimeType)) {
-      throw new BadRequestException({
-        error: { code: 'TIPO_ARCHIVO_NO_PERMITIDO', message: 'Solo se permiten imágenes JPEG/PNG o PDF.' },
-      });
-    }
+  private validarTamanoArchivo(base64: string) {
     if (Buffer.byteLength(base64, 'base64') > LIMITE_ARCHIVO_BYTES) {
       throw new PayloadTooLargeException({
         error: { code: 'ARCHIVO_MUY_GRANDE', message: 'El archivo excede el tamaño máximo permitido (10 MiB).' },
