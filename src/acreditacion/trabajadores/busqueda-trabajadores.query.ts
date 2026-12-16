@@ -10,6 +10,7 @@ type TrabajadorEncontrado = {
   peorEstado: EstadoSemaforo | null;
   documentosAmarillos: number;
   documentosRojos: number;
+  estadoActualizadoEn: string | null;
   cargos: string[];
 };
 
@@ -46,6 +47,7 @@ export async function buscarTrabajadoresPorApellido(tx: Prisma.TransactionClient
         END AS "peorEstado",
         d.amarillos AS "documentosAmarillos",
         d.rojos AS "documentosRojos",
+        d.fecha AS "estadoActualizadoEn",
         ARRAY(
           SELECT tag.nombre FROM trabajador_tag tt JOIN tag ON tag.id = tt.tag_id
           WHERE tt.trabajador_id = p.id
@@ -55,9 +57,12 @@ export async function buscarTrabajadoresPorApellido(tx: Prisma.TransactionClient
       CROSS JOIN LATERAL (
         SELECT COUNT(*)::int AS total,
           (COUNT(*) FILTER (WHERE prioridad = ${PRIORIDAD_EVIDENCIA.AMARILLO}))::int AS amarillos,
-          (COUNT(*) FILTER (WHERE prioridad = ${PRIORIDAD_EVIDENCIA.ROJO}))::int AS rojos
+          (COUNT(*) FILTER (WHERE prioridad = ${PRIORIDAD_EVIDENCIA.ROJO}))::int AS rojos,
+          CASE WHEN BOOL_AND(todas_fechadas) THEN MIN(fecha_minima) AT TIME ZONE 'UTC' END AS fecha
         FROM (
-          SELECT MAX(CASE estado_semaforo::text ${opcionesEvidencia} END) AS prioridad
+          SELECT MAX(CASE estado_semaforo::text ${opcionesEvidencia} END) AS prioridad,
+            BOOL_AND(estado_actualizado_en IS NOT NULL) AS todas_fechadas,
+            MIN(estado_actualizado_en) AS fecha_minima
           FROM documento
           WHERE trabajador_id = p.id
           GROUP BY documento_tipo_id
@@ -75,7 +80,11 @@ export async function buscarTrabajadoresPorApellido(tx: Prisma.TransactionClient
       const clave = normalizarTag(cargo);
       if (!cargosPorNombre.has(clave)) cargosPorNombre.set(clave, cargo);
     }
-    return { ...trabajador, cargos: [...cargosPorNombre.values()] };
+    return {
+      ...trabajador,
+      estadoActualizadoEn: trabajador.estadoActualizadoEn ? new Date(trabajador.estadoActualizadoEn).toISOString() : null,
+      cargos: [...cargosPorNombre.values()],
+    };
   });
   return { trabajadores, total: resultado.total, pagina, limite };
 }

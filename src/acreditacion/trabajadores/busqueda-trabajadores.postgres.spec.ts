@@ -24,6 +24,8 @@ suite('SCRUM-17 con PostgreSQL', () => {
   const idsEvidencia = Array.from({ length: 4 }, () => randomUUID());
   const tagIds = [randomUUID(), randomUUID(), randomUUID()];
   const actor: JwtPayload = { usuarioId: 'rrhh-prueba', rol: 'RRHH', email: 'rrhh@example.test', empresaId, trabajadorId: null };
+  const fechaAntigua = new Date('2026-11-21T23:00:00Z');
+  const fechaReciente = new Date('2026-12-03T06:00:00Z');
   let prisma: PrismaService;
   let runtime: PrismaService;
   let servicio: TrabajadoresService;
@@ -42,8 +44,11 @@ suite('SCRUM-17 con PostgreSQL', () => {
       { nombres: 'Felipe', apellidos: `Quispe ${codigo}` },
       ...['Ana', 'Bruno', 'Carla', 'Diego'].map(nombres => ({ nombres, apellidos: `Renovación ${codigo}` })),
     ];
-    const doc = (trabajadorId: string, tipo: number, estadoSemaforo: EstadoSemaforo, vencimiento = '2099-01-01'): Prisma.DocumentoCreateManyInput => ({
-      trabajadorId, documentoTipoId: tiposDocumento[tipo].id, estadoSemaforo,
+    const doc = (
+      trabajadorId: string, tipo: number, estadoSemaforo: EstadoSemaforo,
+      vencimiento = '2099-01-01', estadoActualizadoEn: Date | null = fechaReciente,
+    ): Prisma.DocumentoCreateManyInput => ({
+      trabajadorId, documentoTipoId: tiposDocumento[tipo].id, estadoSemaforo, estadoActualizadoEn,
       archivoUrl: 'dato-ficticio', fechaVencimiento: new Date(vencimiento),
     });
     const todosIds = [...ids, ...idsEvidencia];
@@ -54,10 +59,10 @@ suite('SCRUM-17 con PostgreSQL', () => {
         ...dato, id: todosIds[i], dni: String(dniInicial + i), empresaId, fechaIngreso: new Date('2026-01-01'),
       })) });
       await tx.documento.createMany({ data: [
-        doc(ids[0], 0, 'ROJO'), doc(ids[0], 1, 'ROJO'), doc(ids[0], 2, 'AMARILLO'),
+        doc(ids[0], 0, 'ROJO', undefined, fechaAntigua), doc(ids[0], 1, 'ROJO'), doc(ids[0], 2, 'AMARILLO'),
         doc(ids[0], 3, 'AMARILLO'), doc(ids[0], 4, 'AMARILLO'), doc(ids[0], 5, 'VERDE'),
-        doc(ids[1], 0, 'AMARILLO'), doc(ids[1], 1, 'VERDE'), doc(ids[2], 0, 'VERDE'),
-        doc(idsEvidencia[0], 0, 'ROJO', '2025-01-01'), doc(idsEvidencia[0], 0, 'VERDE'),
+        doc(ids[1], 0, 'AMARILLO', undefined, null), doc(ids[1], 1, 'VERDE'), doc(ids[2], 0, 'VERDE'),
+        doc(idsEvidencia[0], 0, 'ROJO', '2025-01-01', fechaAntigua), doc(idsEvidencia[0], 0, 'VERDE'),
         doc(idsEvidencia[1], 2, 'AMARILLO'), doc(idsEvidencia[1], 2, 'VERDE'),
         doc(idsEvidencia[2], 2, 'ROJO'), doc(idsEvidencia[2], 2, 'AMARILLO'), doc(idsEvidencia[2], 2, 'AMARILLO'),
         doc(idsEvidencia[3], 2, 'ROJO'), doc(idsEvidencia[3], 2, 'ROJO'), doc(idsEvidencia[3], 3, 'VERDE'),
@@ -114,6 +119,17 @@ suite('SCRUM-17 con PostgreSQL', () => {
       .toEqual([`mecánico ${codigo}`, `supervisor ${codigo}`]);
     expect(trabajadores[0]).not.toHaveProperty('dni');
     expect(trabajadores[0]).not.toHaveProperty('telefono');
+  });
+
+  it('devuelve la fecha más antigua, o null si falta una fecha o el trabajador no tiene documentos', async () => {
+    const { trabajadores } = await buscar(`rez ${codigo}`);
+    expect(trabajadores.map(({ estadoActualizadoEn }) => estadoActualizadoEn))
+      .toEqual([fechaAntigua.toISOString(), null, fechaReciente.toISOString(), null]);
+    const renovaciones = await buscar(`renovacion ${codigo}`);
+    expect(renovaciones.trabajadores.find(({ id }) => id === idsEvidencia[0])).toMatchObject({
+      peorEstado: 'VERDE',
+      estadoActualizadoEn: fechaAntigua.toISOString(),
+    });
   });
 
   it.each([

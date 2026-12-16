@@ -7,8 +7,10 @@ import { EstadoSemaforo } from '@prisma/client';
 describe('RecalculoEstadoService', () => {
   let service: RecalculoEstadoService;
   let prisma: any;
+  const avisos = { registrar: jest.fn() };
 
   beforeEach(async () => {
+    avisos.registrar.mockClear();
     prisma = {
       withRlsContext: jest.fn((_actor, fn) => fn(prisma)),
       $executeRaw: jest.fn(),
@@ -32,7 +34,7 @@ describe('RecalculoEstadoService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         RecalculoEstadoService,
-        { provide: AvisosVencimientoService, useValue: { registrar: jest.fn() } },
+        { provide: AvisosVencimientoService, useValue: avisos },
         { provide: PrismaService, useValue: prisma },
       ],
     }).compile();
@@ -62,11 +64,15 @@ describe('RecalculoEstadoService', () => {
       expect(resultado?.documentosActualizados).toBe(1);
       expect(prisma.documento.update).toHaveBeenCalledWith({
         where: { id: 'doc-1' },
-        data: { estadoSemaforo: EstadoSemaforo.ROJO },
+        data: { estadoSemaforo: EstadoSemaforo.ROJO, estadoActualizadoEn: fechaRef },
       });
+      expect(avisos.registrar).toHaveBeenCalledTimes(1);
     });
 
-    it('no actualiza nada si los semáforos ya coinciden', async () => {
+    it.each([
+      ['fecha histórica desconocida', null],
+      ['fecha conocida', new Date('2026-10-29T12:00:00Z')],
+    ] as const)('mantiene el color y solo fecha el primer cálculo verificable con %s', async (_caso, estadoActualizadoEn) => {
       const fechaRef = new Date('2026-10-30T12:00:00Z');
       const en60dias = new Date('2026-12-29T12:00:00Z');
 
@@ -77,6 +83,7 @@ describe('RecalculoEstadoService', () => {
           documentoTipoId: 'dt-1',
           fechaVencimiento: en60dias,
           estadoSemaforo: EstadoSemaforo.VERDE,
+          estadoActualizadoEn,
           documentoTipo: { ventanaAlertaDias: 30, requiereVencimiento: true },
         },
       ] });
@@ -84,7 +91,15 @@ describe('RecalculoEstadoService', () => {
 
       const resultado = await service.recalcularTrabajador('trab-1', fechaRef);
       expect(resultado?.documentosActualizados).toBe(0);
-      expect(prisma.documento.update).not.toHaveBeenCalled();
+      if (estadoActualizadoEn === null) {
+        expect(prisma.documento.update).toHaveBeenCalledWith({
+          where: { id: 'doc-1' },
+          data: { estadoActualizadoEn: fechaRef },
+        });
+      } else {
+        expect(prisma.documento.update).not.toHaveBeenCalled();
+      }
+      expect(avisos.registrar).not.toHaveBeenCalled();
     });
   });
 

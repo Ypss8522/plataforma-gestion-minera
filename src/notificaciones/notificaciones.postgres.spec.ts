@@ -153,6 +153,10 @@ suite('SCRUM-23 HTTP, RLS y PostgreSQL', () => {
   });
 
   it('registra transiciones y primera carga sin duplicados ni avisos históricos', async () => {
+    await expect(prisma.documento.findUnique({ where: { id: roja } })).resolves.toMatchObject({
+      estadoSemaforo: 'ROJO',
+      estadoActualizadoEn: new Date('2026-12-06T06:00:00Z'),
+    });
     const avisos = await prisma.notificacionVencimiento.findMany({ where: { trabajadorId: { in: [trabajadorId, otroTrabajadorId] } } });
     expect(avisos).toHaveLength(3);
     expect(avisos).toEqual(expect.arrayContaining([

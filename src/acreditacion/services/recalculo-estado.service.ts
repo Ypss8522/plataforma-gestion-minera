@@ -47,8 +47,13 @@ export class RecalculoEstadoService {
     let documentosActualizados = 0;
     for (const documento of trabajador.documentos) {
       const { estado } = recalcularSemaforoDocumento(documento, fechaReferencia);
-      if (estado === documento.estadoSemaforo) continue;
-      await tx.documento.update({ where: { id: documento.id }, data: { estadoSemaforo: estado } });
+      const cambioEstado = estado !== documento.estadoSemaforo;
+      if (!cambioEstado && documento.estadoActualizadoEn !== null) continue;
+      await tx.documento.update({
+        where: { id: documento.id },
+        data: { estadoActualizadoEn: fechaReferencia, ...(cambioEstado && { estadoSemaforo: estado }) },
+      });
+      if (!cambioEstado) continue;
       documento.estadoSemaforo = estado;
       await this.avisos.registrar(tx, documento, documento.documentoTipo, fechaReferencia);
       documentosActualizados++;
