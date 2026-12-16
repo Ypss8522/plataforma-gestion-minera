@@ -39,12 +39,12 @@ describe('Carga de documentos con avisos de vencimiento', () => {
   });
 
   it.each([
-    [{ archivoMimeType: 'application/zip' }, 'TIPO_ARCHIVO_NO_PERMITIDO'],
-    [{ archivoBase64: 'a'.repeat(14 * 1024 * 1024) }, 'ARCHIVO_MUY_GRANDE'],
-    [{ fechaVencimiento: undefined }, 'VENCIMIENTO_REQUERIDO'],
-  ])('mantiene el error de carga %#', async (datos, code) => {
+    [{ archivoMimeType: 'application/zip' }, 'TIPO_ARCHIVO_NO_PERMITIDO', 400],
+    [{ archivoBase64: 'a'.repeat(14 * 1024 * 1024) }, 'ARCHIVO_MUY_GRANDE', 413],
+    [{ fechaVencimiento: undefined }, 'VENCIMIENTO_REQUERIDO', 400],
+  ] as const)('devuelve el error de carga %#', async (datos, code, status) => {
     const { servicio, storage } = preparar();
-    await expect(servicio.crearDocumento({ ...dto, ...datos }, actor)).rejects.toMatchObject({ status: 400, response: { error: { code } } });
+    await expect(servicio.crearDocumento({ ...dto, ...datos }, actor)).rejects.toMatchObject({ status, response: { error: { code } } });
     expect(storage.subirArchivoBase64).not.toHaveBeenCalled();
   });
 });

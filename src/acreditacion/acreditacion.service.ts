@@ -1,15 +1,15 @@
 import { Prisma, RolUsuario } from '@prisma/client';
 import { JwtPayload } from '../common/decorators/current-user.decorator';
 import { AvisosVencimientoService } from '../notificaciones/avisos-vencimiento.service';
-import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, PayloadTooLargeException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../common/storage/storage.service';
 import { CrearDocumentoDto } from './dto/crear-documento.dto';
 import { calcularEstadoSemaforo } from '../common/utils/semaforo.util';
 import { RecalculoEstadoService } from './services/recalculo-estado.service';
+import { LIMITE_ARCHIVO_BYTES } from './constants/documentos.constants';
 
 const MIME_PERMITIDOS = ['image/jpeg', 'image/png', 'application/pdf'];
-const TAMANO_MAX_BYTES = 10 * 1024 * 1024;
 
 @Injectable()
 export class AcreditacionService {
@@ -110,9 +110,9 @@ export class AcreditacionService {
         error: { code: 'TIPO_ARCHIVO_NO_PERMITIDO', message: 'Solo se permiten imágenes JPEG/PNG o PDF.' },
       });
     }
-    if (Buffer.byteLength(base64, 'base64') > TAMANO_MAX_BYTES) {
-      throw new BadRequestException({
-        error: { code: 'ARCHIVO_MUY_GRANDE', message: 'El archivo excede el tamaño máximo permitido (10MB).' },
+    if (Buffer.byteLength(base64, 'base64') > LIMITE_ARCHIVO_BYTES) {
+      throw new PayloadTooLargeException({
+        error: { code: 'ARCHIVO_MUY_GRANDE', message: 'El archivo excede el tamaño máximo permitido (10 MiB).' },
       });
     }
   }

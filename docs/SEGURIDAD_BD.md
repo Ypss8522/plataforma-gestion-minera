@@ -52,6 +52,18 @@ Cuando RR. HH. u Operaciones solicita un identificador ajeno o inexistente, RLS 
 
 PostgreSQL comprueba la misma regla al insertar el documento y su aviso inicial. El worker conserva su propio contexto para el recálculo. Los permisos del endpoint de lectura de enlaces firmados conservan sus propias reglas. [SCRUM-32](https://fabianandrealv852.atlassian.net/browse/SCRUM-32)
 
+### Límites de `POST /api/v1/documentos`
+
+La ruta valida el JWT y el rol antes de leer el cuerpo de la carga. Una solicitud sin sesión válida recibe `401`. Un rol sin permiso de carga recibe `403`.
+
+| Tipo de archivo | Máximo decodificado |
+| --- | --- |
+| `application/pdf` | 10 MiB (10 485 760 bytes) |
+| `image/jpeg` | 10 MiB (10 485 760 bytes) |
+| `image/png` | 10 MiB (10 485 760 bytes) |
+
+El panel envía un archivo Base64 en JSON. El cuerpo completo admite hasta 14 MiB (14 680 064 bytes) para incluir la codificación y los metadatos. Si el archivo supera su límite, la API devuelve `413 ARCHIVO_MUY_GRANDE`. Si el cuerpo supera su límite, devuelve `413 CUERPO_DOCUMENTO_MUY_GRANDE`. Los formularios URL-encoded conservan el límite ordinario de 100 KiB. [SCRUM-36](https://fabianandrealv852.atlassian.net/browse/SCRUM-36)
+
 ## Verificación y despliegue
 
 En CI, `prisma/ci-minera-app.sql` crea el rol restringido antes de migrar. La conexión de administración se usa para las migraciones y para preparar y limpiar las filas de prueba. Los servicios, las rutas HTTP y las comprobaciones de RLS se conectan directamente como `minera_app`.
