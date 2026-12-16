@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { request } from 'node:http';
-import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
-import { ValidationPipe } from '@nestjs/common';
+import { DeleteObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { InternalServerErrorException, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
@@ -285,6 +285,25 @@ suite('Autorización, límites y RLS de carga de documentos', () => {
     expect(enviar).not.toHaveBeenCalled();
     expect(recalc.recalcularTrabajador).not.toHaveBeenCalled();
     expect(await admin.documento.count({ where: { trabajadorId: titularId } })).toBe(antes);
+  });
+
+  it('revierte el INSERT y borra el mismo objeto si falla el aviso de la carga', async () => {
+    const antes = await admin.documento.count({ where: { trabajadorId: titularId } });
+    const registrar = jest.spyOn(AvisosVencimientoService.prototype, 'registrar')
+      .mockRejectedValueOnce(new InternalServerErrorException('Fallo simulado del aviso.'));
+    try {
+      const respuesta = await solicitar(actor(RolUsuario.RRHH, empresaId), titularId);
+      expect(respuesta.status).toBe(500);
+      const [subida, borrado] = enviar.mock.calls.map(([comando]) => comando);
+      expect(enviar).toHaveBeenCalledTimes(2);
+      expect(subida).toBeInstanceOf(PutObjectCommand);
+      expect(borrado).toBeInstanceOf(DeleteObjectCommand);
+      expect(borrado.input).toEqual({ Bucket: subida.input.Bucket, Key: subida.input.Key });
+      expect(await admin.documento.count({ where: { trabajadorId: titularId } })).toBe(antes);
+      expect(recalc.recalcularTrabajador).not.toHaveBeenCalled();
+    } finally {
+      registrar.mockRestore();
+    }
   });
 
   it.each(['RRHH', 'OPERACIONES', 'TRABAJADOR', 'GERENCIA'] as const)(
