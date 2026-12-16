@@ -31,7 +31,7 @@ it('acepta la evidencia que cubre todo el frente e ignora el color guardado', as
   const { evaluar, tx } = preparar([documento('2026-12-11', { estadoSemaforo: 'ROJO' })]);
   await expect(evaluar()).resolves.toEqual({ requiereOverride: false, documentosBloqueantes: [], documentosFaltantes: [] });
   expect(tx.documento.findMany).toHaveBeenCalledWith({
-    where: { trabajadorId: 'trabajador', documentoTipoId: { in: ['licencia'] } },
+    where: { trabajadorId: 'trabajador', documentoTipoId: { in: ['licencia'] }, reemplazadoPor: null },
     select: { documentoTipoId: true, fechaEmision: true, fechaVencimiento: true },
   });
 });

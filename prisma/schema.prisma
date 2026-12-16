@@ -215,11 +215,14 @@ model Documento {
   fechaVencimiento DateTime?      @map("fecha_vencimiento")
   estadoSemaforo   EstadoSemaforo @default(ROJO) @map("estado_semaforo")
   estadoActualizadoEn DateTime? @default(now()) @map("estado_actualizado_en")
+  reemplazaDocumentoId String? @unique @map("reemplaza_documento_id")
   subidoPor        String?        @map("subido_por")
   createdAt        DateTime       @default(now()) @map("created_at")
 
   trabajador    Trabajador    @relation(fields: [trabajadorId], references: [id])
   documentoTipo DocumentoTipo @relation(fields: [documentoTipoId], references: [id])
+  reemplaza     Documento? @relation("RenovacionDocumento", fields: [reemplazaDocumentoId], references: [id], onDelete: Restrict)
+  reemplazadoPor Documento? @relation("RenovacionDocumento")
 
   notificaciones NotificacionVencimiento[]
 

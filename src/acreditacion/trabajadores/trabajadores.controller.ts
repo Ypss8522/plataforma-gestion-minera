@@ -30,6 +30,16 @@ export class TrabajadoresController {
     return this.trabajadores.obtener(id, actor);
   }
 
+  @Get(':id/documentos-renovables/:tipoId')
+  @Header('Cache-Control', 'no-store')
+  listarDocumentosRenovables(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('tipoId', ParseUUIDPipe) tipoId: string,
+    @CurrentUser() actor: JwtPayload,
+  ) {
+    return this.trabajadores.listarDocumentosRenovables(id, tipoId, actor);
+  }
+
   @Post()
   crear(@Body() dto: CrearTrabajadorDto, @CurrentUser() actor: JwtPayload) {
     return this.trabajadores.crear(dto, actor);

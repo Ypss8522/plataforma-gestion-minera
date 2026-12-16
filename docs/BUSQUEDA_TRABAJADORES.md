@@ -17,6 +17,8 @@ Para cada trabajador, la consulta agrupa por `documentoTipoId` y conserva el mej
 
 El agrupamiento trata todas las cargas de un mismo tipo como evidencia equivalente. Cada curso o certificado que deba evaluarse de forma independiente necesita su propio `documentoTipoId`. La búsqueda usa colores persistidos y comparte su prioridad con la matriz, que calcula el color a partir de las fechas. Los resultados pueden diferir si el semáforo persistido está desactualizado.
 
+En la ficha de acreditación, «Documento anterior» permite indicar qué carga sustituye una renovación. Solo puede elegirse un documento del mismo trabajador y tipo que todavía no tenga sucesor. Se admiten documentos independientes del mismo tipo. Los registros anteriores a la migración permanecen sin vínculo, porque sus fechas no permiten identificar con certeza qué carga sustituyó a otra. RR. HH. puede revisar esos casos al registrar la próxima renovación. La búsqueda, la matriz y la PWA excluyen los documentos con sucesor. [SCRUM-29](https://fabianandrealv852.atlassian.net/browse/SCRUM-29)
+
 `peorEstado` no refleja requisitos `FALTANTE`. Un trabajador con documentos en verde todavía puede tener requisitos sin cubrir. Para conocer esos faltantes, consulta `GET /api/v1/matriz-cumplimiento` con `trabajadorId`, `mineraId` y `cargoId`.
 
 En la búsqueda, `estadoActualizadoEn` es la fecha más antigua entre todos los documentos visibles del trabajador, expresada en ISO 8601 UTC. Incluye las cargas anteriores aunque para el color se elija otra evidencia del mismo tipo. Si algún documento tiene fecha desconocida o el trabajador carece de documentos, el resultado es `null`. El panel muestra la fecha y hora de Lima o «Sin fecha». [SCRUM-30](https://fabianandrealv852.atlassian.net/browse/SCRUM-30)

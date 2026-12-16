@@ -38,6 +38,14 @@ export class TrabajadoresService {
     return this.prisma.withRlsContext(actor, (tx: Prisma.TransactionClient) => this.buscarTrabajador(tx, id));
   }
 
+  listarDocumentosRenovables(trabajadorId: string, documentoTipoId: string, actor: JwtPayload) {
+    return this.prisma.withRlsContext(actor, (tx) => tx.documento.findMany({
+      where: { trabajadorId, documentoTipoId, reemplazadoPor: null },
+      select: { id: true, createdAt: true, fechaEmision: true, fechaVencimiento: true, estadoSemaforo: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+    }));
+  }
+
   async crear(dto: CrearTrabajadorDto, actor: JwtPayload) {
     this.autorizarEmpresa(actor, dto.empresaId);
     try {

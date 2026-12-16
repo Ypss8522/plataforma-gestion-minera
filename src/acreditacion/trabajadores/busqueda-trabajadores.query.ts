@@ -63,8 +63,9 @@ export async function buscarTrabajadoresPorApellido(tx: Prisma.TransactionClient
           SELECT MAX(CASE estado_semaforo::text ${opcionesEvidencia} END) AS prioridad,
             BOOL_AND(estado_actualizado_en IS NOT NULL) AS todas_fechadas,
             MIN(estado_actualizado_en) AS fecha_minima
-          FROM documento
+          FROM documento actual
           WHERE trabajador_id = p.id
+            AND NOT EXISTS (SELECT 1 FROM documento siguiente WHERE siguiente.reemplaza_documento_id = actual.id)
           GROUP BY documento_tipo_id
         ) evidencia_por_tipo
       ) d

@@ -28,7 +28,7 @@ export class RecalculoEstadoService {
     const trabajador = await tx.trabajador.findUnique({
       where: { id: trabajadorId },
       include: {
-        documentos: { include: { documentoTipo: true } },
+        documentos: { where: { reemplazadoPor: null }, include: { documentoTipo: true } },
         estadosContexto: true,
         tags: { include: { tag: true } },
         empresa: {

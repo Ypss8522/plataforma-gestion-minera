@@ -57,7 +57,7 @@ Para desarrollo, añade el origen local que abras. `localhost` y `127.0.0.1` son
 |---|---|
 | `POST /api/v1/auth/login` | Envía el correo o usuario asignado en `email`, junto con la contraseña. La interfaz admite cuentas de trabajador. |
 | `POST /api/v1/auth/acceso-trabajador` | Recibe `codigo` y `password`. Si guarda la contraseña, responde `204` y la PWA vuelve a la pantalla de ingreso. |
-| `GET /api/v1/mobile/mi-estado` | Devuelve el primer nombre, los contextos de acreditación y una evidencia por tipo documental. Los colores se priorizan en el orden verde, amarillo y rojo. Si empatan, se muestra la carga más reciente. El DNI, los apellidos y el identificador del trabajador quedan fuera del contrato. |
+| `GET /api/v1/mobile/mi-estado` | Devuelve el primer nombre, los contextos de acreditación y una evidencia por tipo entre documentos sin sucesor. Los colores se priorizan en el orden verde, amarillo y rojo. Si empatan, se muestra la carga más reciente. El DNI, los apellidos y el identificador del trabajador quedan fuera del contrato. |
 | `GET /api/v1/mobile/mis-notificaciones?page=N&limit=20` | Bandeja paginada. Presenta tipo, estado, vencimiento y lectura. |
 | `PATCH /api/v1/mobile/mis-notificaciones/:id/leida` | Usa el ID del aviso seleccionado. El servidor responde 204. |
 

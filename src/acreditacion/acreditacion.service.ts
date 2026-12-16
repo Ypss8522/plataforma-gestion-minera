@@ -1,7 +1,7 @@
 import { Documento, Prisma, RolUsuario } from '@prisma/client';
 import { JwtPayload } from '../common/decorators/current-user.decorator';
 import { AvisosVencimientoService } from '../notificaciones/avisos-vencimiento.service';
-import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, PayloadTooLargeException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, PayloadTooLargeException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../common/storage/storage.service';
 import { CrearDocumentoDto } from './dto/crear-documento.dto';
@@ -37,6 +37,14 @@ export class AcreditacionService {
         });
       }
       if (limitadoAEmpresa && trabajador.empresaId !== actor.empresaId) throw this.cargaDenegada();
+      if (dto.reemplazaDocumentoId) {
+        const anterior = await tx.documento.findFirst({
+          where: { id: dto.reemplazaDocumentoId, trabajadorId: dto.trabajadorId,
+            documentoTipoId: dto.documentoTipoId, reemplazadoPor: null },
+          select: { id: true },
+        });
+        if (!anterior) throw this.renovacionNoDisponible();
+      }
       return tx.documentoTipo.findUnique({ where: { id: dto.documentoTipoId } });
     });
     if (!tipo) {
@@ -74,6 +82,7 @@ export class AcreditacionService {
             fechaEmision: dto.fechaEmision ? new Date(dto.fechaEmision) : null,
             fechaVencimiento,
             estadoSemaforo: estado,
+            reemplazaDocumentoId: dto.reemplazaDocumentoId,
             subidoPor: actor.usuarioId,
           },
         });
@@ -91,6 +100,10 @@ export class AcreditacionService {
         } catch {
           this.logger.error(`Falló la limpieza de la subida. Conciliar objeto ${huellaObjeto(fileKey)}.`);
         }
+      }
+      if (dto.reemplazaDocumentoId && error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002'
+          && Array.isArray(error.meta?.target) && error.meta.target.includes('reemplaza_documento_id')) {
+        throw this.renovacionNoDisponible();
       }
       throw error;
     }
@@ -115,6 +128,12 @@ export class AcreditacionService {
   private cargaDenegada() {
     return new ForbiddenException({
       error: { code: 'CARGA_DOCUMENTO_NO_AUTORIZADA', message: 'No tienes permiso para cargar documentos en este expediente.' },
+    });
+  }
+
+  private renovacionNoDisponible() {
+    return new ConflictException({
+      error: { code: 'RENOVACION_NO_DISPONIBLE', message: 'El documento elegido ya no está disponible para renovar. Actualiza la lista.' },
     });
   }
 

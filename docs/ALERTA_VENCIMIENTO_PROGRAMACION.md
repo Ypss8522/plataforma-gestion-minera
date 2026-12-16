@@ -29,3 +29,9 @@ Si el trabajador carece de contextos en la minera y de tags que coincidan con un
 ```
 
 Un rol autorizado puede reenviar la asignación con `forzarOverride: true` y `overrideMotivo` no vacío. La respuesta `201` conserva `id`, `trabajadorId` y `estadoAsignacion`, e incluye el detalle anterior en `alerta`. Un override se confirma como `CONFIRMADA_CON_OVERRIDE` y se registra como `OVERRIDE_ASIGNACION` en la misma transacción que la inscripción. Para un cargo no determinado, el registro de auditoría incluye `codigoAlerta: "CARGO_NO_DETERMINADO"`. Una asignación ordinaria se confirma como `CONFIRMADA`. `requiereOverride` describe si la validación de esa asignación exigió autorización excepcional.
+
+## Al editar las fechas de un frente
+
+`PATCH /api/v1/frentes-trabajo/:id` revalida a los miembros cuando cambia el inicio o el fin. El nuevo rango se divide por las fechas de vigencia de la matriz para evaluar los requisitos de cada tramo. Cambiar la matriz por sí sola no inicia una revisión automática de todos los frentes.
+
+Si hay documentos vencidos, por vencer, faltantes o un cargo no determinado, el rango se conserva y la API devuelve `409 FECHAS_FRENTE_CON_ALERTAS`. El panel muestra los miembros, el tramo y los documentos afectados. Operaciones, Gerencia y Superadministración pueden confirmar el cambio con `forzarOverride: true` y un motivo. La transacción registra la excepción en los miembros afectados y añade `OVERRIDE_FECHAS_FRENTE` al historial de auditoría. [SCRUM-31](https://fabianandrealv852.atlassian.net/browse/SCRUM-31)

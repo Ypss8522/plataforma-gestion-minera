@@ -74,7 +74,8 @@ export class CorreosNotificacionesService {
       const empresas = rrhh.flatMap(u => u.empresaId ? [u.empresaId] : []);
       if (empresas.length) {
         const documentos = await tx.documento.findMany({
-          where: { trabajador: { empresaId: { in: empresas }, estadoGeneral: 'ACTIVO' }, documentoTipo: { requiereVencimiento: true } },
+          where: { trabajador: { empresaId: { in: empresas }, estadoGeneral: 'ACTIVO' },
+            documentoTipo: { requiereVencimiento: true }, reemplazadoPor: null },
           include: {
             documentoTipo: true,
             trabajador: { select: { empresaId: true, nombres: true, apellidos: true } },
@@ -103,7 +104,7 @@ export class CorreosNotificacionesService {
       if (!trabajadores.size) return;
       const avisos = await tx.notificacionVencimiento.findMany({
         where: { trabajadorId: { in: [...trabajadores.keys()].filter((id): id is string => id !== null) },
-          envioId: null, creadaEn: { lte: corte } },
+          envioId: null, creadaEn: { lte: corte }, documento: { reemplazadoPor: null } },
         orderBy: [{ creadaEn: 'asc' }, { id: 'asc' }],
       });
       const porTrabajador = new Map<string, typeof avisos>();

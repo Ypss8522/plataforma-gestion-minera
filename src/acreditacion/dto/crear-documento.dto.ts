@@ -8,6 +8,10 @@ export class CrearDocumentoDto {
   documentoTipoId: string;
 
   @IsOptional()
+  @IsUUID()
+  reemplazaDocumentoId?: string;
+
+  @IsOptional()
   @IsDateString()
   fechaEmision?: string;
 

@@ -33,7 +33,7 @@ export class MobileService {
       });
 
       const documentos = await tx.documento.findMany({
-        where: { trabajadorId },
+        where: { trabajadorId, reemplazadoPor: null },
         select: { documentoTipoId: true, documentoTipo: { select: { nombre: true } }, estadoSemaforo: true, fechaVencimiento: true },
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
       });
@@ -61,7 +61,7 @@ export class MobileService {
 
   obtenerMisNotificaciones(trabajadorId: string, { page, limit }: PaginaNotificacionesDto) {
     return this.prisma.withRlsContext({ rol: 'TRABAJADOR', trabajadorId }, async (tx: Prisma.TransactionClient) => {
-      const where = { trabajadorId };
+      const where = { trabajadorId, documento: { reemplazadoPor: null } };
       const notificaciones = await tx.notificacionVencimiento.findMany({
         where,
         select: { id: true, documentoId: true, documentoTipo: true, estado: true,
