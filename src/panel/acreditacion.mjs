@@ -3,6 +3,9 @@ import { mostrarImportacion } from './importar-trabajadores.mjs';
 
 const tiposPermitidos = ['application/pdf', 'image/jpeg', 'image/png'];
 const cargaPermitida = (rol) => ['RRHH', 'SUPER_ADMIN'].includes(rol);
+const formatoFechaSemaforo = new Intl.DateTimeFormat('es-PE', {
+  dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Lima',
+});
 
 function archivoBase64(file) {
   return new Promise((resolve, reject) => {
@@ -49,12 +52,15 @@ export function acreditacion(container, ctx) {
     const { trabajadores } = result;
     const total = result.total ?? trabajadores.length;
     resultados.innerHTML = trabajadores.length ? table(
-      rrhh ? ['Trabajador', 'Cargos', 'Semáforo', 'Alertas', 'Acción'] : ['Trabajador', 'Competencias', 'Acreditación', 'Acción'],
+      rrhh ? ['Trabajador', 'Cargos', 'Semáforo', 'Fecha más antigua del semáforo', 'Alertas', 'Acción']
+        : ['Trabajador', 'Competencias', 'Acreditación', 'Acción'],
       trabajadores.map((worker, index) => {
         const tags = (worker.cargos ?? worker.tags ?? []).join(', ') || '—';
         return '<tr><th scope="row">' + escape(nameOf(worker)) + '</th><td>' + escape(tags) + '</td><td>' +
           (rrhh ? badge(worker.peorEstado) : badge(worker.es100Porciento ? 'VERDE' : null, 'Por validar')) + '</td>' +
-          (rrhh ? '<td>' + escape(worker.documentosAmarillos) + ' por vencer · ' + escape(worker.documentosRojos) + ' vencidos</td>' : '') +
+          (rrhh ? '<td>' + (worker.estadoActualizadoEn
+            ? escape(formatoFechaSemaforo.format(new Date(worker.estadoActualizadoEn))) : 'Sin fecha') + '</td>' +
+            '<td>' + escape(worker.documentosAmarillos) + ' por vencer · ' + escape(worker.documentosRojos) + ' vencidos</td>' : '') +
           '<td><button type="button" class="secondary compact" data-persona="' + index + '">Ver ficha</button></td></tr>';
       }), 'Trabajadores encontrados') : empty('No se encontraron trabajadores.');
     if (rrhh && total > limite) {

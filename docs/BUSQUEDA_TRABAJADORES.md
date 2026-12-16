@@ -11,7 +11,7 @@ Requiere un JWT con rol `RRHH` o `SUPER_ADMIN`. Los demás roles autenticados re
 | `limite` | Entero entre 1 y 100. Por defecto `25`. |
 | `incluirInactivos` | `true` o `false`. Por defecto `false`, lo que excluye solo a los trabajadores con estado `INACTIVO`. |
 
-La respuesta incluye `trabajadores`, `total`, `pagina` y `limite`. Cada trabajador contiene `id`, `nombres`, `apellidos`, `estadoGeneral`, `peorEstado`, `documentosAmarillos`, `documentosRojos` y `cargos` (nombres de tags únicos). El orden es por apellidos, nombres e ID. Una página fuera de rango devuelve `trabajadores: []` y conserva el `total` de coincidencias.
+La respuesta incluye `trabajadores`, `total`, `pagina` y `limite`. Cada trabajador contiene `id`, `nombres`, `apellidos`, `estadoGeneral`, `peorEstado`, `documentosAmarillos`, `documentosRojos`, `estadoActualizadoEn` y `cargos` (nombres de tags únicos). El orden es por apellidos, nombres e ID. Una página fuera de rango devuelve `trabajadores: []` y conserva el `total` de coincidencias.
 
 Para cada trabajador, la consulta agrupa por `documentoTipoId` y conserva el mejor color guardado de cada tipo, con prioridad `VERDE > AMARILLO > ROJO`. `documentosAmarillos` y `documentosRojos` cuentan tipos cuyo mejor color es amarillo o rojo. Después `peorEstado` aplica `ROJO > AMARILLO > VERDE` entre esos tipos. Una licencia roja y otra verde del mismo tipo cuentan como una sola evidencia verde. Para un trabajador sin documentos, `peorEstado` es `null` y ambos conteos son `0`.
 
@@ -19,4 +19,6 @@ El agrupamiento trata todas las cargas de un mismo tipo como evidencia equivalen
 
 `peorEstado` no refleja requisitos `FALTANTE`. Un trabajador con documentos en verde todavía puede tener requisitos sin cubrir. Para conocer esos faltantes, consulta `GET /api/v1/matriz-cumplimiento` con `trabajadorId`, `mineraId` y `cargoId`.
 
-La respuesta omite la fecha de actualización del semáforo. `Documento.createdAt` registra la creación de la fila y el worker puede cambiar su color después sin registrar esa fecha. `TrabajadorEstadoContexto.calculadoEn` corresponde al cálculo de acreditación por minera y cargo. La respuesta también omite el DNI y los datos de contacto.
+En la búsqueda, `estadoActualizadoEn` es la fecha más antigua entre todos los documentos visibles del trabajador, expresada en ISO 8601 UTC. Incluye las cargas anteriores aunque para el color se elija otra evidencia del mismo tipo. Si algún documento tiene fecha desconocida o el trabajador carece de documentos, el resultado es `null`. El panel muestra la fecha y hora de Lima o «Sin fecha». [SCRUM-30](https://fabianandrealv852.atlassian.net/browse/SCRUM-30)
+
+Cada documento nuevo recibe una fecha al guardar el color inicial. El worker registra la fecha cuando el color cambia. Si un documento anterior carece de fecha, la registra en la primera verificación, aunque el color coincida. Un recálculo posterior que conserva el mismo color mantiene la fecha guardada. `TrabajadorEstadoContexto.calculadoEn` corresponde al cálculo de acreditación por minera y cargo. La respuesta omite el DNI y los datos de contacto.

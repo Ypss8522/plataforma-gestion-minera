@@ -214,6 +214,7 @@ model Documento {
   fechaEmision     DateTime?      @map("fecha_emision")
   fechaVencimiento DateTime?      @map("fecha_vencimiento")
   estadoSemaforo   EstadoSemaforo @default(ROJO) @map("estado_semaforo")
+  estadoActualizadoEn DateTime? @default(now()) @map("estado_actualizado_en")
   subidoPor        String?        @map("subido_por")
   createdAt        DateTime       @default(now()) @map("created_at")
 
