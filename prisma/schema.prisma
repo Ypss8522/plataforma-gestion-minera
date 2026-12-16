@@ -353,6 +353,9 @@ model Usuario {
   empresaId    String?    @map("empresa_id")
   trabajadorId String?    @unique @map("trabajador_id")
   activo       Boolean    @default(true)
+  versionSesion Int       @default(0) @map("version_sesion")
+  accesoHash   String?    @unique @map("acceso_hash")
+  accesoVence  DateTime?  @map("acceso_vence")
 
   empresa    Empresa?    @relation(fields: [empresaId], references: [id])
   trabajador Trabajador? @relation(fields: [trabajadorId], references: [id])

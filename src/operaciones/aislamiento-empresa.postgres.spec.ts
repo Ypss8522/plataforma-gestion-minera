@@ -7,6 +7,7 @@ import { Test } from '@nestjs/testing';
 import { RolUsuario } from '@prisma/client';
 import { TrabajadoresController } from '../acreditacion/trabajadores/trabajadores.controller';
 import { TrabajadoresService } from '../acreditacion/trabajadores/trabajadores.service';
+import type { JwtPayload } from '../common/decorators/current-user.decorator';
 import { JwtStrategy } from '../auth/jwt.strategy';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -41,6 +42,8 @@ suite('SCRUM-35 aislamiento empresarial por HTTP y RLS', () => {
   }
 
   beforeAll(async () => {
+    // Esta suite usa actores ficticios y verifica los permisos posteriores a la validación de sesión.
+    jest.spyOn(JwtStrategy.prototype, 'validate').mockImplementation(async (actor) => actor as JwtPayload);
     admin = new PrismaService({ datasourceUrl: adminUrl });
     runtime = new PrismaService({ datasourceUrl: appUrl });
     await admin.empresa.createMany({ data: [a, b].map(id => ({ id, ruc: id, razonSocial: id })) });
@@ -77,6 +80,7 @@ suite('SCRUM-35 aislamiento empresarial por HTTP y RLS', () => {
   }, 15_000);
 
   afterAll(async () => {
+    jest.restoreAllMocks();
     try {
       await app?.close();
       if (!admin) return;

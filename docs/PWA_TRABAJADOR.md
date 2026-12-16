@@ -1,6 +1,6 @@
 # Mi acreditación minera
 
-La PWA de SCRUM-26 es un sitio estático independiente ubicado en `src/mobile-web/`. El trabajador ingresa con su correo y contraseña, consulta sus documentos registrados y puede marcar avisos como leídos. La letra parte de 18 px. Los controles tienen al menos 48 px de alto.
+La PWA de SCRUM-26 es un sitio estático independiente ubicado en `src/mobile-web/`. El trabajador ingresa con su correo o con el usuario que le entrega RR. HH., consulta sus documentos y puede marcar avisos como leídos. La letra parte de 18 px. Los controles tienen al menos 48 px de alto.
 
 ## Probar en Ubuntu con datos ficticios
 
@@ -55,12 +55,15 @@ Para desarrollo, añade el origen local que abras. `localhost` y `127.0.0.1` son
 
 | Operación | Uso en la PWA |
 |---|---|
-| `POST /api/v1/auth/login` | Envía correo y contraseña; admite únicamente la cuenta de trabajador en la interfaz. |
-| `GET /api/v1/mobile/mi-estado` | Selecciona primer nombre para el saludo y tipo, semáforo persistido y vencimiento para las fichas. Cuenta filas por estado. |
+| `POST /api/v1/auth/login` | Envía el correo o usuario asignado en `email`, junto con la contraseña. La interfaz admite cuentas de trabajador. |
+| `POST /api/v1/auth/acceso-trabajador` | Recibe `codigo` y `password`. Si guarda la contraseña, responde `204` y la PWA vuelve a la pantalla de ingreso. |
+| `GET /api/v1/mobile/mi-estado` | Devuelve el primer nombre en `trabajador.nombres`, los contextos de acreditación y el tipo, semáforo y vencimiento de cada documento. El DNI, los apellidos y el identificador del trabajador quedan fuera del contrato. |
 | `GET /api/v1/mobile/mis-notificaciones?page=N&limit=20` | Bandeja paginada. Presenta tipo, estado, vencimiento y lectura. |
 | `PATCH /api/v1/mobile/mis-notificaciones/:id/leida` | Usa el ID del aviso seleccionado. El servidor responde 204. |
 
-El servidor obtiene el trabajador del JWT. El cliente omite el DNI y los identificadores personales de la pantalla. La sesión vive en memoria y termina al salir, recargar, vencer el JWT (8 h en el backend actual) o recibir 401 en una ruta protegida. El gestor de contraseñas del navegador puede autocompletar el ingreso. El cierre cancela peticiones y elimina la vista y el estado privados de la PWA.
+El servidor obtiene el trabajador asociado a la cuenta activa. La sesión vive en memoria y termina al salir, recargar, vencer el JWT (8 h) o recibir `401` en una ruta protegida. El cambio de contraseña y la baja invalidan las sesiones existentes. El cierre cancela peticiones y elimina la vista y el estado privados de la PWA.
+
+En **Primer acceso u olvidé mi contraseña**, el trabajador escribe el código de un solo uso entregado en privado por RR. HH. y elige una contraseña. El código vence en 30 minutos. Si vence, el trabajador solicita otro a RR. HH. [Alta y recuperación desde el panel](CARGA_TRABAJADORES.md#alta-y-recuperación-de-acceso)
 
 El service worker precarga una lista cerrada de recursos públicos con una versión derivada del contenido. Las solicitudes de datos usan red y `no-store`. Tras perder señal, la app ofrece reintentar. Al detectar una versión nueva, ofrece **Actualizar ahora** y avisa que se pedirá ingresar otra vez. Al cerrar todas las ventanas, el navegador también puede activar la versión pendiente. El manifiesto permite abrirla como aplicación independiente. La política CSP limita scripts y estilos al propio sitio y la conexión de datos al origen configurado. La PWA no incorpora analítica, fuentes remotas ni SDK de terceros.
 

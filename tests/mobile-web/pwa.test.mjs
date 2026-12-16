@@ -22,7 +22,7 @@ beforeEach(async () => {
 afterEach(async () => { await context.close(); });
 const button = name => page.getByRole('button', { name, exact: true });
 async function ingresar(nombre = 'Rosa') {
-  await page.getByLabel('Correo electrónico').fill(nombre.toLowerCase() + '@example.test');
+  await page.getByLabel('Usuario o correo electrónico').fill(nombre.toLowerCase() + '@example.test');
   await page.getByLabel('Contraseña', { exact: true }).fill('solo-demo');
   await button('Ingresar').click();
   await page.getByRole('heading', { name: 'Hola, ' + nombre }).waitFor();
@@ -80,7 +80,7 @@ test('Vencimiento y 401 limpian la vista y explican cómo volver a ingresar', as
 test('Autocompletado y mostrar u ocultar contraseña conservan el valor', async () => {
   const clave = page.getByLabel('Contraseña', { exact: true });
   assert.equal(await clave.getAttribute('autocomplete'), 'current-password');
-  assert.equal(await page.getByLabel('Correo electrónico').getAttribute('autocomplete'), 'username');
+  assert.equal(await page.getByLabel('Usuario o correo electrónico').getAttribute('autocomplete'), 'username');
   await clave.fill('ejemplo');
   await button('Mostrar').click();
   assert.equal(await clave.getAttribute('type'), 'text');
@@ -128,10 +128,27 @@ test('Una cuenta de personal administrativo permanece en ingreso y no pide datos
   entornoLocal.config.rol = 'RRHH';
   const rutas = [];
   page.on('request', req => { if (req.url().includes('/mobile/')) rutas.push(req.url()); });
-  await page.getByLabel('Correo electrónico').fill('rosa@example.test');
+  await page.getByLabel('Usuario o correo electrónico').fill('rosa@example.test');
   await page.locator('#clave').fill('solo-demo');
   await button('Ingresar').click();
   await page.getByText('Para ingresar, usa tu cuenta de trabajador.').waitFor();
   assert.deepEqual(rutas, []);
   assert.equal(await page.locator('nav').isVisible(), false);
+});
+
+test('Primera contraseña con código y acceso con un usuario asignado', async () => {
+  await button('Primer acceso u olvidé mi contraseña').click();
+  await page.getByLabel('Código de acceso').fill('codigo-local');
+  await page.getByLabel('Nueva contraseña', { exact: true }).fill('mi nueva clave');
+  await page.getByLabel('Repite tu contraseña', { exact: true }).fill('otra contraseña');
+  await button('Guardar contraseña').click();
+  await page.getByText('Las contraseñas deben coincidir.').waitFor();
+  await page.getByLabel('Repite tu contraseña', { exact: true }).fill('mi nueva clave');
+  await button('Guardar contraseña').click();
+  await page.getByText('Contraseña guardada. Ya puedes ingresar.').waitFor();
+  await page.getByLabel('Usuario o correo electrónico').fill('trab-12345678ab');
+  await page.getByLabel('Contraseña', { exact: true }).fill('mi nueva clave');
+  await button('Ingresar').click();
+  await page.getByRole('heading', { name: 'Hola, Rosa' }).waitFor();
+  assert.deepEqual(await page.evaluate(() => [localStorage.length, sessionStorage.length]), [0, 0]);
 });

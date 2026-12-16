@@ -5,6 +5,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { Prisma, RolUsuario } from '@prisma/client';
+import type { JwtPayload } from '../common/decorators/current-user.decorator';
 import { JwtStrategy } from '../auth/jwt.strategy';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -51,6 +52,8 @@ suite('SCRUM-22 HTTP, RLS y PostgreSQL', () => {
   }
 
   beforeAll(async () => {
+    // Esta suite usa actores ficticios y verifica los permisos posteriores a la validación de sesión.
+    jest.spyOn(JwtStrategy.prototype, 'validate').mockImplementation(async (actor) => actor as JwtPayload);
     prisma = new PrismaService({ datasourceUrl: adminUrl });
     runtime = new PrismaService({ datasourceUrl: appUrl });
 
@@ -95,6 +98,7 @@ suite('SCRUM-22 HTTP, RLS y PostgreSQL', () => {
   });
 
   afterAll(async () => {
+    jest.restoreAllMocks();
     if (!prisma) return;
     try {
       await prisma.trabajadorEstadoContexto.deleteMany({ where: { trabajador: { empresaId } } });

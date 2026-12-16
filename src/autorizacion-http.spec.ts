@@ -4,12 +4,14 @@ import { ConfigService } from '@nestjs/config';
 import { APP_GUARD, MetadataScanner, Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
+import type { JwtPayload } from './common/decorators/current-user.decorator';
 import { JwtStrategy } from './auth/jwt.strategy';
 import { Public, IS_PUBLIC_KEY } from './common/decorators/public.decorator';
 import { Roles, ROLES_KEY } from './common/decorators/roles.decorator';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { MobileSelfAccessGuard } from './common/guards/mobile-self-access.guard';
 import { RolesGuard } from './common/guards/roles.guard';
+import { PrismaService } from './prisma/prisma.service';
 
 // El inventario usa los módulos reales sin iniciar infraestructura ni requerir credenciales.
 jest.mock('./common/validar-entorno', () => ({ validarEntorno: (entorno: unknown) => entorno }));
@@ -43,6 +45,8 @@ describe('Autorización HTTP global', () => {
   let base: string;
 
   beforeAll(async () => {
+    // Esta suite usa actores ficticios y verifica los permisos posteriores a la validación de sesión.
+    jest.spyOn(JwtStrategy.prototype, 'validate').mockImplementation(async (actor) => actor as JwtPayload);
     ({ AppModule } = await import('./app.module'));
     const providers: ModuleMetadata['providers'] = Reflect.getMetadata(MODULE_METADATA.PROVIDERS, AppModule);
     const guards = (providers ?? []).filter((provider) =>
@@ -54,14 +58,17 @@ describe('Autorización HTTP global', () => {
     ]);
     const modulo = await Test.createTestingModule({
       controllers: [RutasPruebaController],
-      providers: [...guards, JwtStrategy, { provide: ConfigService, useValue: { get: () => secreto } }],
+      providers: [...guards, JwtStrategy, { provide: PrismaService, useValue: {} }, { provide: ConfigService, useValue: { get: () => secreto } }],
     }).compile();
     app = modulo.createNestApplication();
     await app.listen(0, '127.0.0.1');
     base = (await app.getUrl()) + '/pruebas';
   });
 
-  afterAll(async () => { await app?.close(); });
+  afterAll(async () => {
+    jest.restoreAllMocks();
+    await app?.close();
+  });
 
   it('exige una declaración de acceso válida en todas las rutas de los módulos de la API', async () => {
     const visitados = new Set<Type | DynamicModule>();

@@ -5,6 +5,8 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtStrategy } from './jwt.strategy';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { CuentasTrabajadoresController } from './cuentas-trabajadores.controller';
+import { CuentasTrabajadoresService } from './cuentas-trabajadores.service';
 
 @Module({
   imports: [
@@ -14,12 +16,12 @@ import { AuthService } from './auth.service';
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
         secret: config.get<string>('JWT_SECRET'),
-        signOptions: { expiresIn: '8h' },
+        signOptions: { algorithm: 'HS256', expiresIn: '8h' },
       }),
     }),
   ],
-  controllers: [AuthController],
-  providers: [AuthService, JwtStrategy],
+  controllers: [AuthController, CuentasTrabajadoresController],
+  providers: [AuthService, JwtStrategy, CuentasTrabajadoresService],
   exports: [JwtModule],
 })
 export class AuthModule {}

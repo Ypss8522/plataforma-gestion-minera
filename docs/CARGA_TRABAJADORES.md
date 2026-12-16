@@ -23,6 +23,7 @@ Usa la [plantilla Excel](plantillas/SCRUM-16-trabajadores.xlsx). Sustituye las f
 | `fechaNacimiento` | Opcional | Fecha con el mismo formato. |
 | `telefono` | Opcional | Empieza con un dígito. Admite espacios, paréntesis y guiones. |
 | `tags` | Opcional | Hasta cinco nombres separados por `\|`. Los nombres se comparan sin diferencias de mayúsculas, espacios extra ni composición Unicode. Ejemplo `Mecánico \| Supervisor`. |
+| `correoAcceso` | Opcional | Correo del trabajador o `sin-correo` para asignarle un usuario. Una celda vacía registra solo el expediente. |
 
 Límite de archivo de 5 MiB, 5 000 registros y una hoja. El XLSX debe ser un contenedor ZIP de una hoja de cálculo válido. El CSV debe ser texto UTF-8 válido con los encabezados del formato. Las filas con fórmulas de Excel o valores que después de quitar espacios comiencen con `=`, `+`, `-` o `@` se rechazan. Los errores devuelven el DNI únicamente cuando tiene ocho dígitos, y para valores inválidos devuelven `null`.
 
@@ -36,3 +37,16 @@ curl -X POST 'http://localhost:3000/api/v1/trabajadores/importar?dryRun=true' \
   -F "empresaId=$EMPRESA_ID" \
   -F 'archivo=@docs/plantillas/SCRUM-16-trabajadores.xlsx'
 ```
+
+## Alta y recuperación de acceso
+
+En el panel de **Acreditación**, abre la ficha y usa **Acceso del trabajador**. Deja el correo vacío para asignar un usuario sin DNI. Para una cuenta existente elige **Emitir código de recuperación**. RR. HH. gestiona trabajadores de su empresa. Superadministración puede gestionar cualquier empresa.
+
+Verifica la identidad antes de entregar en privado el usuario y el código. El código caduca en 30 minutos, se usa una vez y se sustituye al emitir uno nuevo. El trabajador establece su contraseña en la PWA. Una baja desactiva la cuenta vinculada e invalida su código. Volver a activar el expediente requiere revisar la cuenta por separado.
+
+Para un lote usa **Importar trabajadores y crear accesos** en el mismo panel. La opción **Solo validar el archivo** simula la importación sin crear cuentas ni códigos. Al guardar, `accesos` devuelve los códigos de las cuentas creadas, identificados por fila. `erroresAcceso` identifica las altas de cuenta que necesitan revisión aunque el expediente ya se haya guardado. En ese caso abre la ficha para preparar el acceso. Los códigos se muestran una vez y se pueden ocultar en el panel.
+
+| Método y ruta | Uso |
+| --- | --- |
+| `POST /api/v1/trabajadores/:id/cuenta` | Recibe `correoAcceso` con un correo o `sin-correo`. Devuelve `usuario`, `codigo` y `vence`. |
+| `POST /api/v1/trabajadores/:id/cuenta/recuperar` | Emite un código nuevo para un trabajador activo con acceso disponible. |

@@ -5,6 +5,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { RolUsuario } from '@prisma/client';
+import type { JwtPayload } from '../common/decorators/current-user.decorator';
 import { JwtStrategy } from '../auth/jwt.strategy';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -62,6 +63,8 @@ suite('Convoyes por HTTP con PostgreSQL y JWT', () => {
   }
 
   beforeAll(async () => {
+    // Esta suite usa actores ficticios y verifica los permisos posteriores a la validación de sesión.
+    jest.spyOn(JwtStrategy.prototype, 'validate').mockImplementation(async (actor) => actor as JwtPayload);
     prisma = new PrismaService({ datasourceUrl: adminUrl });
     runtime = new PrismaService({ datasourceUrl: appUrl });
     const modulo = await Test.createTestingModule({
@@ -86,6 +89,7 @@ suite('Convoyes por HTTP con PostgreSQL y JWT', () => {
   });
 
   afterAll(async () => {
+    jest.restoreAllMocks();
     try {
       await prisma.$transaction([
         prisma.convoyMiembro.deleteMany({ where: { convoy: { mineraId } } }),

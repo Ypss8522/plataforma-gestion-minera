@@ -21,6 +21,12 @@ El guard global de JWT se ejecuta antes de `RolesGuard`. Cada ruta declara una l
 
 El inicio de sesión y las rutas de salud usan `@Public()`. El disparador interno de notificaciones usa ese decorador para aceptar llamadas sin JWT y verifica su propio secreto en `x-notificaciones-secret`. Las rutas móviles exigen el rol `TRABAJADOR` y `MobileSelfAccessGuard` comprueba que los datos correspondan a su sesión. [SCRUM-40](https://fabianandrealv852.atlassian.net/browse/SCRUM-40)
 
+## Sesiones y recuperación
+
+El backend firma y verifica JWT con `HS256`. En cada solicitud protegida consulta la cuenta por su identificador, verifica que esté activa y compara la versión de sesión. Conserva las 8 h de vigencia para reducir los reingresos durante un turno. Un cambio de contraseña o de estado incrementa la versión en PostgreSQL e invalida los JWT previos. Durante el primer despliegue se debe volver a iniciar sesión para obtener un token con versión.
+
+El código de acceso de un trabajador vence en 30 minutos. PostgreSQL guarda un hash y consume el código al guardar la contraseña con bcrypt. El canje público acepta códigos y devuelve el mismo error para códigos desconocidos, vencidos o usados. Aplica el límite de cinco intentos por minuto del guard HTTP. Las emisiones y los canjes procesados se registran en auditoría. Las solicitudes mal formadas o limitadas se registran en los logs sin correo, DNI, código ni contraseña. [SCRUM-41](https://fabianandrealv852.atlassian.net/browse/SCRUM-41) · [SCRUM-44](https://fabianandrealv852.atlassian.net/browse/SCRUM-44)
+
 ## Ámbito por empresa
 
 La auditoría `prisma/verificar-rls.sql` comprueba la protección efectiva de 12 tablas y sus 38 políticas. La API configura `app.rol`, `app.trabajador_id` y `app.empresa_id` con parámetros locales a la transacción. Las consultas y sus relaciones deben usar el cliente de esa transacción.

@@ -1,4 +1,5 @@
 import { badge, busy, date, empty, escape, feedback, idPath, nameOf, options, percent, table, values } from './ui.mjs';
+import { mostrarImportacion } from './importar-trabajadores.mjs';
 
 const tiposPermitidos = ['application/pdf', 'image/jpeg', 'image/png'];
 const cargaPermitida = (rol) => ['RRHH', 'SUPER_ADMIN'].includes(rol);
@@ -28,7 +29,10 @@ export function acreditacion(container, ctx) {
       </form>
       <div id="resultados">${empty('Ingresa un criterio para buscar trabajadores.')}</div>
     </section>
-    <section id="persona" hidden></section>`;
+    <section id="persona" hidden></section>
+    ${rrhh ? '<details class="card"><summary>Importar trabajadores y crear accesos</summary><div id="importar-trabajadores"></div></details>' : ''}`;
+
+  if (rrhh) mostrarImportacion(container.querySelector('#importar-trabajadores'), ctx);
 
   const buscar = container.querySelector('#buscar');
   const resultados = container.querySelector('#resultados');
@@ -104,6 +108,19 @@ function ficha(node, worker, ctx, rrhh) {
         <button type="submit" class="primary" ${ctx.tipos.length ? '' : 'disabled'}>Cargar documento</button>
         <p class="feedback" data-status aria-live="polite" hidden></p>
       </form>
+    </section>
+    <section class="card" aria-labelledby="cuenta-titulo">
+      <header class="card-heading"><h2 id="cuenta-titulo">Acceso del trabajador</h2></header>
+      <form id="crear-cuenta" class="filter-grid">
+        <label>Correo del trabajador (opcional)<input type="email" name="correo" maxlength="254"></label>
+        <button class="primary" type="submit">Crear acceso</button>
+        <p class="feedback" data-status aria-live="polite" hidden></p>
+      </form>
+      <form id="recuperar-cuenta" class="filter-grid">
+        <button class="secondary" type="submit">Emitir código de recuperación</button>
+        <p class="feedback" data-status aria-live="polite" hidden></p>
+      </form>
+      <div id="entrega-cuenta" aria-live="polite" hidden></div>
     </section>` : ''}`;
   const matrixForm = node.querySelector('#matriz');
   const matrixOutput = node.querySelector('#matriz-result');
@@ -154,6 +171,7 @@ function ficha(node, worker, ctx, rrhh) {
   });
 
   if (rrhh) {
+    gestionarCuenta(node, worker, ctx);
     const form = node.querySelector('#carga');
     const tipo = form.elements.documentoTipoId;
     tipo.addEventListener('change', () => {
@@ -187,4 +205,39 @@ function ficha(node, worker, ctx, rrhh) {
   }
   node.querySelector('h2').tabIndex = -1;
   node.querySelector('h2').focus();
+}
+
+function gestionarCuenta(node, worker, ctx) {
+  const alta = node.querySelector('#crear-cuenta');
+  const recuperacion = node.querySelector('#recuperar-cuenta');
+  const salida = node.querySelector('#entrega-cuenta');
+  const ruta = 'trabajadores/' + idPath(worker.id) + '/cuenta';
+  let emitiendo = false;
+  for (const form of [alta, recuperacion]) {
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (emitiendo) return;
+      const crear = form === alta;
+      salida.replaceChildren();
+      salida.hidden = true;
+      emitiendo = true;
+      busy(form, async () => {
+        const datos = await ctx.request(crear ? ruta : ruta + '/recuperar', {
+          method: 'POST', body: crear ? { correoAcceso: alta.elements.correo.value.trim() || 'sin-correo' } : undefined,
+        });
+        const texto = document.createElement('p');
+        texto.textContent = 'Usuario: ' + datos.usuario + ' · Código: ' + datos.codigo;
+        const instruccion = document.createElement('p');
+        instruccion.textContent = 'Entrégalo en privado después de verificar la identidad. El código vence en 30 minutos.';
+        const ocultar = document.createElement('button');
+        ocultar.type = 'button';
+        ocultar.className = 'secondary';
+        ocultar.textContent = 'Ocultar código';
+        ocultar.onclick = () => { salida.replaceChildren(); salida.hidden = true; };
+        salida.replaceChildren(texto, instruccion, ocultar);
+        salida.hidden = false;
+        form.reset();
+      }, 'Emitiendo código…').finally(() => { emitiendo = false; });
+    });
+  }
 }

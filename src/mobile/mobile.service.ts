@@ -2,16 +2,17 @@ import { Prisma } from '@prisma/client';
 import { PaginaNotificacionesDto } from './pagina-notificaciones.dto';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { MiEstadoDto } from './mi-estado.dto';
 
 @Injectable()
 export class MobileService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async obtenerMiEstado(trabajadorId: string) {
+  async obtenerMiEstado(trabajadorId: string): Promise<MiEstadoDto> {
     return this.prisma.withRlsContext({ rol: 'TRABAJADOR', trabajadorId }, async (tx) => {
       const trabajador = await tx.trabajador.findUnique({
         where: { id: trabajadorId },
-        select: { id: true, nombres: true, apellidos: true, dni: true, estadoGeneral: true },
+        select: { nombres: true },
       });
 
       if (!trabajador) {
@@ -22,24 +23,24 @@ export class MobileService {
 
       const contextos = await tx.trabajadorEstadoContexto.findMany({
         where: { trabajadorId },
-        include: { minera: true, cargo: true },
+        select: {
+          minera: { select: { id: true, nombre: true, colorPrimario: true } },
+          cargo: { select: { id: true, nombre: true } },
+          porcentajeAvance: true,
+          es100Porciento: true,
+        },
       });
 
       const documentos = await tx.documento.findMany({
         where: { trabajadorId },
-        include: { documentoTipo: true },
+        select: { documentoTipo: { select: { nombre: true } }, estadoSemaforo: true, fechaVencimiento: true },
         orderBy: { fechaVencimiento: 'asc' },
       });
 
       return {
-        trabajador,
-        contextos: contextos.map((c: any) => ({
-          minera: { id: c.minera.id, nombre: c.minera.nombre, colorPrimario: c.minera.colorPrimario },
-          cargo: { id: c.cargo.id, nombre: c.cargo.nombre },
-          porcentajeAvance: c.porcentajeAvance,
-          es100Porciento: c.es100Porciento,
-        })),
-        documentos: documentos.map((d: any) => ({
+        trabajador: { nombres: trabajador.nombres.trim().split(/\s+/, 1)[0] },
+        contextos: contextos.map((contexto) => ({ ...contexto, porcentajeAvance: contexto.porcentajeAvance.toString() })),
+        documentos: documentos.map((d) => ({
           documentoTipo: d.documentoTipo.nombre,
           estadoSemaforo: d.estadoSemaforo,
           fechaVencimiento: d.fechaVencimiento,

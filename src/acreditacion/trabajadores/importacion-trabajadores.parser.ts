@@ -1,19 +1,20 @@
 import { BadRequestException, UnsupportedMediaTypeException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
-import { validateSync } from 'class-validator';
+import { isEmail, validateSync } from 'class-validator';
 import { parse } from 'csv-parse';
 import { CellValue, Workbook } from 'exceljs';
 import { fromBuffer } from 'yauzl';
 import { CrearTrabajadorDto, PREFIJO_FORMULA } from './trabajadores.dto';
+import { SIN_CORREO } from '../../auth/acceso-trabajador';
 
 export const MAX_ARCHIVO_TRABAJADORES = 5 * 1024 * 1024;
 const MAX_FILAS = 5000;
 const REQUERIDAS = ['dni', 'nombres', 'apellidos', 'fechaIngreso'];
-const COLUMNAS = new Set([...REQUERIDAS, 'fechaNacimiento', 'telefono', 'tags']);
+const COLUMNAS = new Set([...REQUERIDAS, 'fechaNacimiento', 'telefono', 'tags', 'correoAcceso']);
 
 type FilaArchivo = { numero: number; celdas: CellValue[] };
 export type ErrorImportacion = { fila: number; dni: string | null; motivo: string };
-export type FilaValida = { fila: number; datos: CrearTrabajadorDto };
+export type FilaValida = { fila: number; datos: CrearTrabajadorDto; correoAcceso?: string };
 
 export async function parsearTrabajadores(buffer: Buffer, empresaId: string) {
   if (!buffer.length || buffer.length > MAX_ARCHIVO_TRABAJADORES) {
@@ -41,14 +42,19 @@ export async function parsearTrabajadores(buffer: Buffer, empresaId: string) {
     try {
       if (celdas.length > encabezados.length) throw new Error('La fila tiene columnas adicionales.');
       const valores = Object.fromEntries(encabezados.map((campo, indice) => [campo, leerCelda(celdas[indice])]));
+      const { correoAcceso, ...campos } = valores;
+      const correo = correoAcceso?.toLowerCase();
+      if (correo && correo !== SIN_CORREO && (correo.length > 254 || !isEmail(correo))) {
+        throw new Error('correoAcceso debe ser un correo válido o sin-correo.');
+      }
       const datos = plainToInstance(CrearTrabajadorDto, {
-        ...valores,
+        ...campos,
         empresaId,
         tags: valores.tags?.split('|'),
       });
       const fallos = validateSync(datos, { validationError: { target: false, value: false } });
       if (fallos.length) throw new Error(`Campos inválidos: ${fallos.map(({ property }) => property).join(', ')}.`);
-      validas.push({ fila: numero, datos });
+      validas.push({ fila: numero, datos, ...(correo && { correoAcceso: correo }) });
     } catch (error) {
       errores.push({ fila: numero, dni, motivo: (error as Error).message });
     }

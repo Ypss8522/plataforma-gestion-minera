@@ -1,11 +1,13 @@
 import { Body, Controller, HttpCode, Post } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { IsEmail, IsString, MinLength } from 'class-validator';
+import { IsString, MaxLength, MinLength } from 'class-validator';
 import { Public } from '../common/decorators/public.decorator';
 import { AuthService } from './auth.service';
 
 class LoginDto {
-  @IsEmail()
+  @IsString()
+  @MinLength(3)
+  @MaxLength(254)
   email: string;
 
   @IsString()
